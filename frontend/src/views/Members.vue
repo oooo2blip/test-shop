@@ -65,6 +65,18 @@
           </template>
         </el-table-column>
       </el-table>
+      
+      <div class="pagination-wrapper">
+        <el-pagination
+          v-model:current-page="pagination.page"
+          v-model:page-size="pagination.size"
+          :page-sizes="[10, 20, 50]"
+          :total="pagination.total"
+          layout="total, sizes, prev, pager, next, jumper"
+          @size-change="handleSizeChange"
+          @current-change="handleCurrentChange"
+        />
+      </div>
     </el-card>
 
     <el-dialog
@@ -177,7 +189,7 @@
           </div>
         </el-form-item>
         <el-form-item label="调整原因">
-          <el-select v-model="pointsForm.reason" placeholder="请选择或输入调整原因" style="width: 100%">
+          <el-select v-model="pointsForm.reason" placeholder="请选择或输入调整原因" style="width: 300px">
             <el-option label="消费获得" value="消费获得" />
             <el-option label="积分兑换" value="积分兑换" />
             <el-option label="积分抵扣" value="积分抵扣" />
@@ -222,7 +234,7 @@
         </el-table-column>
         <el-table-column label="实付金额" width="120">
           <template #default="scope">
-            ¥{{ scope.row.actualPaid?.toFixed(2) }}
+            ¥{{ scope.row.actualPaid?.toFixed(2) || '0.00' }}
           </template>
         </el-table-column>
         <el-table-column label="支付方式" width="100">
@@ -282,6 +294,12 @@ const searchForm = reactive({
   keyword: ''
 })
 
+const pagination = reactive({
+  page: 1,
+  size: 20,
+  total: 0
+})
+
 const addDialogVisible = ref(false)
 const addFormRef = ref(null)
 const addForm = reactive({
@@ -332,11 +350,15 @@ const submitting = ref(false)
 const fetchMembers = async () => {
   loading.value = true
   try {
-    const params = {}
+    const params = {
+      page: pagination.page - 1,
+      size: pagination.size
+    }
     if (searchForm.keyword) params.keyword = searchForm.keyword
     
     const res = await request.get('/members', { params })
-    members.value = res
+    members.value = res.list || []
+    pagination.total = res.total || 0
   } catch (error) {
     console.error('获取会员列表失败:', error)
   } finally {
@@ -344,12 +366,25 @@ const fetchMembers = async () => {
   }
 }
 
+const handleSizeChange = (size) => {
+  pagination.size = size
+  pagination.page = 1
+  fetchMembers()
+}
+
+const handleCurrentChange = (page) => {
+  pagination.page = page
+  fetchMembers()
+}
+
 const handleSearch = () => {
+  pagination.page = 1
   fetchMembers()
 }
 
 const resetSearch = () => {
   searchForm.keyword = ''
+  pagination.page = 1
   fetchMembers()
 }
 
@@ -389,7 +424,8 @@ const getOrderStatusLabel = (status) => {
     'PAID': '已支付',
     'COMPLETED': '已完成',
     'CANCELLED': '已取消',
-    'REFUNDED': '已退款'
+    'REFUNDED': '已退款',
+    'PARTIALLY_REFUNDED': '部分退款'
   }
   return labels[status] || status
 }
@@ -400,7 +436,8 @@ const getOrderStatusTag = (status) => {
     'PAID': 'success',
     'COMPLETED': 'success',
     'CANCELLED': 'info',
-    'REFUNDED': 'danger'
+    'REFUNDED': 'danger',
+    'PARTIALLY_REFUNDED': 'warning'
   }
   return tags[status] || 'info'
 }
@@ -679,5 +716,11 @@ onMounted(() => {
   background-color: #f56c6c;
   border-color: #f56c6c;
   color: white;
+}
+
+.pagination-wrapper {
+  margin-top: 20px;
+  display: flex;
+  justify-content: flex-end;
 }
 </style>

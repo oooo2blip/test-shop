@@ -22,7 +22,13 @@ request.interceptors.request.use(
 
 request.interceptors.response.use(
   (response) => {
-    return response.data
+    const res = response.data
+    if (res.code === 200 || res.code === 0) {
+      return res.data
+    } else {
+      ElMessage.error(res.message || '操作失败')
+      return Promise.reject(new Error(res.message || '操作失败'))
+    }
   },
   (error) => {
     if (error.response) {

@@ -1,5 +1,7 @@
 package com.shop.controller;
 
+import com.shop.common.ApiResponse;
+import com.shop.common.PageResult;
 import com.shop.dto.MemberRegisterRequest;
 import com.shop.dto.PointsAdjustmentRequest;
 import com.shop.entity.Member;
@@ -7,11 +9,12 @@ import com.shop.entity.Order;
 import com.shop.entity.PointsAdjustment;
 import com.shop.service.MemberService;
 import jakarta.validation.Valid;
-import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.*;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/members")
@@ -24,77 +27,77 @@ public class MemberController {
     }
     
     @GetMapping
-    public List<Member> getMembers(@RequestParam(required = false) String keyword) {
-        return memberService.getAllMembers(keyword);
+    public ApiResponse<PageResult<Member>> getMembers(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "id") String sort,
+            @RequestParam(defaultValue = "desc") String direction) {
+        
+        Sort sortOrder = direction.equalsIgnoreCase("asc") 
+            ? Sort.by(sort).ascending() 
+            : Sort.by(sort).descending();
+        
+        Pageable pageable = PageRequest.of(page, size, sortOrder);
+        
+        Page<Member> memberPage = memberService.getAllMembersPageable(keyword, pageable);
+        
+        return ApiResponse.success(PageResult.of(memberPage));
+    }
+    
+    @GetMapping("/all")
+    public ApiResponse<List<Member>> getMembersWithoutPagination(
+            @RequestParam(required = false) String keyword) {
+        
+        List<Member> members = memberService.getAllMembers(keyword);
+        return ApiResponse.success(members);
     }
     
     @GetMapping("/{id}")
-    public ResponseEntity<Member> getMemberById(@PathVariable Long id) {
+    public ApiResponse<Member> getMemberById(@PathVariable Long id) {
         Member member = memberService.getMemberById(id);
-        return ResponseEntity.ok(member);
+        return ApiResponse.success(member);
     }
     
     @GetMapping("/phone/{phone}")
-    public ResponseEntity<Member> getMemberByPhone(@PathVariable String phone) {
+    public ApiResponse<Member> getMemberByPhone(@PathVariable String phone) {
         Member member = memberService.getMemberByPhone(phone);
-        return ResponseEntity.ok(member);
+        return ApiResponse.success(member);
     }
     
     @PostMapping
-    public ResponseEntity<?> registerMember(@Valid @RequestBody MemberRegisterRequest request) {
-        try {
-            Member member = memberService.registerMember(request);
-            return ResponseEntity.ok(member);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<Member> registerMember(@Valid @RequestBody MemberRegisterRequest request) {
+        Member member = memberService.registerMember(request);
+        return ApiResponse.success("会员注册成功", member);
     }
     
     @PutMapping("/{id}")
-    public ResponseEntity<?> updateMember(@PathVariable Long id, @RequestBody Member memberDetails) {
-        try {
-            Member updated = memberService.updateMember(id, memberDetails);
-            return ResponseEntity.ok(updated);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<Member> updateMember(@PathVariable Long id, @RequestBody Member memberDetails) {
+        Member updated = memberService.updateMember(id, memberDetails);
+        return ApiResponse.success("会员信息更新成功", updated);
     }
     
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> deleteMember(@PathVariable Long id) {
-        try {
-            memberService.deleteMember(id);
-            return ResponseEntity.ok().build();
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<Void> deleteMember(@PathVariable Long id) {
+        memberService.deleteMember(id);
+        return ApiResponse.success("会员删除成功", null);
     }
     
     @GetMapping("/{id}/orders")
-    public List<Order> getMemberOrders(@PathVariable Long id) {
-        return memberService.getMemberOrders(id);
+    public ApiResponse<List<Order>> getMemberOrders(@PathVariable Long id) {
+        List<Order> orders = memberService.getMemberOrders(id);
+        return ApiResponse.success(orders);
     }
     
     @GetMapping("/{id}/points-history")
-    public List<PointsAdjustment> getPointsHistory(@PathVariable Long id) {
-        return memberService.getPointsHistory(id);
+    public ApiResponse<List<PointsAdjustment>> getPointsHistory(@PathVariable Long id) {
+        List<PointsAdjustment> history = memberService.getPointsHistory(id);
+        return ApiResponse.success(history);
     }
     
     @PostMapping("/adjust-points")
-    public ResponseEntity<?> adjustPoints(@Valid @RequestBody PointsAdjustmentRequest request) {
-        try {
-            PointsAdjustment adjustment = memberService.adjustPoints(request);
-            return ResponseEntity.ok(adjustment);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<PointsAdjustment> adjustPoints(@Valid @RequestBody PointsAdjustmentRequest request) {
+        PointsAdjustment adjustment = memberService.adjustPoints(request);
+        return ApiResponse.success("积分调整成功", adjustment);
     }
 }

@@ -94,6 +94,18 @@
           </template>
         </el-table-column>
       </el-table>
+      
+      <div class="pagination-wrapper">
+        <el-pagination
+          v-model:current-page="pagination.page"
+          v-model:page-size="pagination.size"
+          :page-sizes="[10, 20, 50]"
+          :total="pagination.total"
+          layout="total, sizes, prev, pager, next, jumper"
+          @size-change="handleSizeChange"
+          @current-change="handleCurrentChange"
+        />
+      </div>
     </el-card>
     
     <el-dialog v-model="detailVisible" title="订单详情" width="600px">
@@ -150,7 +162,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../utils/request'
 
@@ -160,12 +172,20 @@ const activeTab = ref('')
 const detailVisible = ref(false)
 const currentOrder = ref(null)
 
+const pagination = reactive({
+  page: 1,
+  size: 20,
+  total: 0
+})
+
 const statusMap = {
   'PENDING': { text: '待付款', type: 'warning' },
   'PAID': { text: '已付款', type: 'primary' },
   'SHIPPED': { text: '已发货', type: 'info' },
   'COMPLETED': { text: '已完成', type: 'success' },
-  'CANCELLED': { text: '已取消', type: 'info' }
+  'CANCELLED': { text: '已取消', type: 'info' },
+  'REFUNDED': { text: '已退款', type: 'danger' },
+  'PARTIALLY_REFUNDED': { text: '部分退款', type: 'warning' }
 }
 
 const getStatusText = (status) => statusMap[status]?.text || status
@@ -184,9 +204,15 @@ const getOrderCount = (status) => {
 const fetchOrders = async (status = null) => {
   loading.value = true
   try {
-    const params = status ? { status } : {}
+    const params = {
+      page: pagination.page - 1,
+      size: pagination.size
+    }
+    if (status) params.status = status
+    
     const res = await request.get('/orders', { params })
-    orders.value = res
+    orders.value = res.list || []
+    pagination.total = res.total || 0
   } catch (error) {
     console.error('获取订单列表失败:', error)
   } finally {
@@ -194,7 +220,19 @@ const fetchOrders = async (status = null) => {
   }
 }
 
+const handleSizeChange = (size) => {
+  pagination.size = size
+  pagination.page = 1
+  fetchOrders(activeTab.value || null)
+}
+
+const handleCurrentChange = (page) => {
+  pagination.page = page
+  fetchOrders(activeTab.value || null)
+}
+
 const handleTabChange = (tab) => {
+  pagination.page = 1
   fetchOrders(tab || null)
 }
 
@@ -296,5 +334,11 @@ onMounted(() => {
 
 .order-detail {
   padding: 10px;
+}
+
+.pagination-wrapper {
+  margin-top: 20px;
+  display: flex;
+  justify-content: flex-end;
 }
 </style>

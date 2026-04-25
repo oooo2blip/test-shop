@@ -1,15 +1,18 @@
 package com.shop.controller;
 
+import com.shop.common.ApiResponse;
+import com.shop.common.PageResult;
 import com.shop.dto.CouponRequest;
 import com.shop.entity.Coupon;
 import com.shop.entity.CouponStatus;
 import com.shop.service.CouponService;
 import jakarta.validation.Valid;
-import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.*;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/coupons")
@@ -22,70 +25,60 @@ public class CouponController {
     }
     
     @GetMapping
-    public ResponseEntity<List<Coupon>> getAllCoupons(
+    public ApiResponse<PageResult<Coupon>> getAllCoupons(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) CouponStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "id") String sort,
+            @RequestParam(defaultValue = "desc") String direction) {
+        
+        Sort sortOrder = direction.equalsIgnoreCase("asc") 
+            ? Sort.by(sort).ascending() 
+            : Sort.by(sort).descending();
+        
+        Pageable pageable = PageRequest.of(page, size, sortOrder);
+        
+        Page<Coupon> couponPage = couponService.getAllCouponsPageable(keyword, status, pageable);
+        
+        return ApiResponse.success(PageResult.of(couponPage));
+    }
+    
+    @GetMapping("/all")
+    public ApiResponse<List<Coupon>> getAllCouponsWithoutPagination(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) CouponStatus status) {
         List<Coupon> coupons = couponService.getAllCoupons(keyword, status);
-        return ResponseEntity.ok(coupons);
+        return ApiResponse.success(coupons);
     }
     
     @GetMapping("/{id}")
-    public ResponseEntity<?> getCouponById(@PathVariable Long id) {
-        try {
-            Coupon coupon = couponService.getCouponById(id);
-            return ResponseEntity.ok(coupon);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<Coupon> getCouponById(@PathVariable Long id) {
+        Coupon coupon = couponService.getCouponById(id);
+        return ApiResponse.success(coupon);
     }
     
     @GetMapping("/code/{code}")
-    public ResponseEntity<?> getCouponByCode(@PathVariable String code) {
-        try {
-            Coupon coupon = couponService.getCouponByCode(code);
-            return ResponseEntity.ok(coupon);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<Coupon> getCouponByCode(@PathVariable String code) {
+        Coupon coupon = couponService.getCouponByCode(code);
+        return ApiResponse.success(coupon);
     }
     
     @PostMapping
-    public ResponseEntity<?> createCoupon(@Valid @RequestBody CouponRequest request) {
-        try {
-            Coupon coupon = couponService.createCoupon(request);
-            return ResponseEntity.ok(coupon);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<Coupon> createCoupon(@Valid @RequestBody CouponRequest request) {
+        Coupon coupon = couponService.createCoupon(request);
+        return ApiResponse.success("优惠券创建成功", coupon);
     }
     
     @PutMapping("/{id}")
-    public ResponseEntity<?> updateCoupon(@PathVariable Long id, @Valid @RequestBody CouponRequest request) {
-        try {
-            Coupon coupon = couponService.updateCoupon(id, request);
-            return ResponseEntity.ok(coupon);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<Coupon> updateCoupon(@PathVariable Long id, @Valid @RequestBody CouponRequest request) {
+        Coupon coupon = couponService.updateCoupon(id, request);
+        return ApiResponse.success("优惠券更新成功", coupon);
     }
     
     @PutMapping("/{id}/deactivate")
-    public ResponseEntity<?> deactivateCoupon(@PathVariable Long id) {
-        try {
-            Coupon coupon = couponService.deactivateCoupon(id);
-            return ResponseEntity.ok(coupon);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<Coupon> deactivateCoupon(@PathVariable Long id) {
+        Coupon coupon = couponService.deactivateCoupon(id);
+        return ApiResponse.success("优惠券已停用", coupon);
     }
 }

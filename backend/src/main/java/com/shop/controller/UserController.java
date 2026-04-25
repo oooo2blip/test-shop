@@ -1,12 +1,16 @@
 package com.shop.controller;
 
+import com.shop.common.ApiResponse;
+import com.shop.common.PageResult;
 import com.shop.dto.UserRequest;
 import com.shop.entity.User;
 import com.shop.service.UserService;
 import jakarta.validation.Valid;
-import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.*;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -21,73 +25,59 @@ public class UserController {
     }
     
     @GetMapping
-    public ResponseEntity<List<User>> getAllUsers() {
+    public ApiResponse<PageResult<User>> getAllUsers(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String role,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "id") String sort,
+            @RequestParam(defaultValue = "desc") String direction) {
+        
+        Sort sortOrder = direction.equalsIgnoreCase("asc") 
+            ? Sort.by(sort).ascending() 
+            : Sort.by(sort).descending();
+        
+        Pageable pageable = PageRequest.of(page, size, sortOrder);
+        
+        Page<User> userPage = userService.getAllUsersPageable(keyword, role, pageable);
+        
+        return ApiResponse.success(PageResult.of(userPage));
+    }
+    
+    @GetMapping("/all")
+    public ApiResponse<List<User>> getAllUsersWithoutPagination() {
         List<User> users = userService.getAllUsers();
-        return ResponseEntity.ok(users);
+        return ApiResponse.success(users);
     }
     
     @GetMapping("/{id}")
-    public ResponseEntity<?> getUserById(@PathVariable Long id) {
-        try {
-            User user = userService.getUserById(id);
-            return ResponseEntity.ok(user);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<User> getUserById(@PathVariable Long id) {
+        User user = userService.getUserById(id);
+        return ApiResponse.success(user);
     }
     
     @PostMapping
-    public ResponseEntity<?> createUser(@Valid @RequestBody UserRequest request) {
-        try {
-            User user = userService.createUser(request);
-            return ResponseEntity.ok(user);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<User> createUser(@Valid @RequestBody UserRequest request) {
+        User user = userService.createUser(request);
+        return ApiResponse.success("用户创建成功", user);
     }
     
     @PutMapping("/{id}")
-    public ResponseEntity<?> updateUser(@PathVariable Long id, @Valid @RequestBody UserRequest request) {
-        try {
-            User user = userService.updateUser(id, request);
-            return ResponseEntity.ok(user);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<User> updateUser(@PathVariable Long id, @Valid @RequestBody UserRequest request) {
+        User user = userService.updateUser(id, request);
+        return ApiResponse.success("用户更新成功", user);
     }
     
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> deleteUser(@PathVariable Long id) {
-        try {
-            userService.deleteUser(id);
-            Map<String, String> response = new HashMap<>();
-            response.put("message", "删除成功");
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<Void> deleteUser(@PathVariable Long id) {
+        userService.deleteUser(id);
+        return ApiResponse.success("用户删除成功", null);
     }
     
     @PutMapping("/{id}/reset-password")
-    public ResponseEntity<?> resetPassword(@PathVariable Long id, @RequestBody Map<String, String> request) {
-        try {
-            String newPassword = request.get("newPassword");
-            User user = userService.resetPassword(id, newPassword);
-            Map<String, String> response = new HashMap<>();
-            response.put("message", "密码重置成功");
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<User> resetPassword(@PathVariable Long id, @RequestBody Map<String, String> request) {
+        String newPassword = request.get("newPassword");
+        User user = userService.resetPassword(id, newPassword);
+        return ApiResponse.success("密码重置成功", user);
     }
 }

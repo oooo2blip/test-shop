@@ -1,13 +1,17 @@
 package com.shop.controller;
 
+import com.shop.common.ApiResponse;
+import com.shop.common.PageResult;
 import com.shop.dto.OrderRequest;
 import com.shop.entity.Order;
 import com.shop.entity.OrderStatus;
 import com.shop.service.OrderService;
 import jakarta.validation.Valid;
-import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.*;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -22,68 +26,87 @@ public class OrderController {
     }
     
     @GetMapping
-    public List<Order> getAllOrders(@RequestParam(required = false) String status) {
+    public ApiResponse<PageResult<Order>> getAllOrders(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "createdAt") String sort,
+            @RequestParam(defaultValue = "desc") String direction) {
+        
+        OrderStatus orderStatus = status != null && !status.isEmpty() ? OrderStatus.valueOf(status.toUpperCase()) : null;
+        
+        Sort sortOrder = direction.equalsIgnoreCase("asc") 
+            ? Sort.by(sort).ascending() 
+            : Sort.by(sort).descending();
+        
+        Pageable pageable = PageRequest.of(page, size, sortOrder);
+        
+        Page<Order> orderPage = orderService.getAllOrdersPageable(orderStatus, keyword, pageable);
+        
+        return ApiResponse.success(PageResult.of(orderPage));
+    }
+    
+    @GetMapping("/all")
+    public ApiResponse<List<Order>> getAllOrdersWithoutPagination(
+            @RequestParam(required = false) String status) {
+        
         OrderStatus orderStatus = status != null ? OrderStatus.valueOf(status.toUpperCase()) : null;
-        return orderService.getAllOrders(orderStatus);
+        List<Order> orders = orderService.getAllOrders(orderStatus);
+        return ApiResponse.success(orders);
     }
     
     @GetMapping("/my")
-    public List<Order> getMyOrders() {
-        return orderService.getMyOrders();
+    public ApiResponse<PageResult<Order>> getMyOrders(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        
+        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Page<Order> orderPage = orderService.getMyOrdersPageable(pageable);
+        return ApiResponse.success(PageResult.of(orderPage));
     }
     
     @GetMapping("/{id}")
-    public ResponseEntity<Order> getOrderById(@PathVariable Long id) {
+    public ApiResponse<Order> getOrderById(@PathVariable Long id) {
         Order order = orderService.getOrderById(id);
-        return ResponseEntity.ok(order);
+        return ApiResponse.success(order);
     }
     
     @PostMapping("/create")
-    public ResponseEntity<?> createOrder(@Valid @RequestBody OrderRequest request) {
-        try {
-            Order order = orderService.createOrder(request);
-            return ResponseEntity.ok(order);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<Order> createOrder(@Valid @RequestBody OrderRequest request) {
+        Order order = orderService.createOrder(request);
+        return ApiResponse.success("订单创建成功", order);
     }
     
     @PutMapping("/{id}/status")
-    public ResponseEntity<?> updateOrderStatus(@PathVariable Long id, @RequestParam String status) {
-        try {
-            OrderStatus newStatus = OrderStatus.valueOf(status.toUpperCase());
-            Order updated = orderService.updateOrderStatus(id, newStatus);
-            return ResponseEntity.ok(updated);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<Order> updateOrderStatus(@PathVariable Long id, @RequestParam String status) {
+        OrderStatus newStatus = OrderStatus.valueOf(status.toUpperCase());
+        Order updated = orderService.updateOrderStatus(id, newStatus);
+        return ApiResponse.success("订单状态更新成功", updated);
     }
     
     @PutMapping("/{id}/pay")
-    public ResponseEntity<?> payOrder(@PathVariable Long id) {
-        try {
-            Order updated = orderService.payOrder(id);
-            return ResponseEntity.ok(updated);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<Order> payOrder(@PathVariable Long id) {
+        Order updated = orderService.payOrder(id);
+        return ApiResponse.success("订单付款成功", updated);
     }
     
     @PutMapping("/{id}/cancel")
-    public ResponseEntity<?> cancelOrder(@PathVariable Long id) {
-        try {
-            Order updated = orderService.cancelOrder(id);
-            return ResponseEntity.ok(updated);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<Order> cancelOrder(@PathVariable Long id) {
+        Order updated = orderService.cancelOrder(id);
+        return ApiResponse.success("订单取消成功", updated);
+    }
+    
+    @PostMapping("/{id}/refund")
+    public ApiResponse<Order> refundOrder(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> request) {
+        
+        @SuppressWarnings("unchecked")
+        List<Long> itemIds = (List<Long>) request.get("itemIds");
+        String reason = (String) request.getOrDefault("reason", "");
+        
+        Order updated = orderService.refundOrder(id, itemIds, reason);
+        return ApiResponse.success("退款成功", updated);
     }
 }

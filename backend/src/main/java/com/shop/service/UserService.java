@@ -4,9 +4,13 @@ import com.shop.dto.UserRequest;
 import com.shop.entity.Role;
 import com.shop.entity.User;
 import com.shop.repository.UserRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,6 +27,28 @@ public class UserService {
     
     public List<User> getAllUsers() {
         return userRepository.findAll();
+    }
+    
+    public Page<User> getAllUsersPageable(String keyword, String role, Pageable pageable) {
+        Specification<User> spec = Specification.where(null);
+        
+        if (StringUtils.hasText(keyword)) {
+            spec = spec.and((root, query, cb) ->
+                    cb.or(
+                            cb.like(root.get("username"), "%" + keyword + "%"),
+                            cb.like(root.get("realName"), "%" + keyword + "%"),
+                            cb.like(root.get("phone"), "%" + keyword + "%")
+                    )
+            );
+        }
+        
+        if (StringUtils.hasText(role)) {
+            spec = spec.and((root, query, cb) ->
+                    cb.equal(root.get("role"), Role.valueOf(role.toUpperCase()))
+            );
+        }
+        
+        return userRepository.findAll(spec, pageable);
     }
     
     public User getUserById(Long id) {

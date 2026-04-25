@@ -7,6 +7,8 @@ import com.shop.repository.MemberRepository;
 import com.shop.repository.OrderRepository;
 import com.shop.repository.PointsAdjustmentRepository;
 import com.shop.repository.UserRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -43,6 +45,21 @@ public class MemberService {
             );
         }
         return memberRepository.findAll();
+    }
+    
+    public Page<Member> getAllMembersPageable(String keyword, Pageable pageable) {
+        Specification<Member> spec = Specification.where(null);
+        
+        if (StringUtils.hasText(keyword)) {
+            spec = spec.and((root, query, cb) ->
+                    cb.or(
+                            cb.like(root.get("name"), "%" + keyword + "%"),
+                            cb.like(root.get("phone"), "%" + keyword + "%")
+                    )
+            );
+        }
+        
+        return memberRepository.findAll(spec, pageable);
     }
     
     public Member getMemberById(Long id) {
@@ -120,7 +137,8 @@ public class MemberService {
         return orderRepository.findAll((root, query, cb) ->
                 query.orderBy(cb.desc(root.get("createdAt")))
                         .where(cb.equal(root.get("member"), member))
-                        .getResultList();
+                        .getRestriction()
+        );
     }
     
     private User getCurrentUser() {

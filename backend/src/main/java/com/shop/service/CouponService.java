@@ -34,6 +34,16 @@ public class CouponService {
     }
     
     public List<Coupon> getAllCoupons(String keyword, CouponStatus status) {
+        Specification<Coupon> spec = buildSpecification(keyword, status);
+        return couponRepository.findAll(spec);
+    }
+    
+    public org.springframework.data.domain.Page<Coupon> getAllCouponsPageable(String keyword, CouponStatus status, org.springframework.data.domain.Pageable pageable) {
+        Specification<Coupon> spec = buildSpecification(keyword, status);
+        return couponRepository.findAll(spec, pageable);
+    }
+    
+    private Specification<Coupon> buildSpecification(String keyword, CouponStatus status) {
         Specification<Coupon> spec = Specification.where(null);
         
         if (StringUtils.hasText(keyword)) {
@@ -51,7 +61,7 @@ public class CouponService {
             );
         }
         
-        return couponRepository.findAll(spec);
+        return spec;
     }
     
     public Coupon getCouponById(Long id) {

@@ -104,6 +104,18 @@
           </template>
         </el-table-column>
       </el-table>
+      
+      <div class="pagination-wrapper">
+        <el-pagination
+          v-model:current-page="pagination.page"
+          v-model:page-size="pagination.size"
+          :page-sizes="[10, 20, 50]"
+          :total="pagination.total"
+          layout="total, sizes, prev, pager, next, jumper"
+          @size-change="handleSizeChange"
+          @current-change="handleCurrentChange"
+        />
+      </div>
     </el-card>
     
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="600px">
@@ -231,6 +243,12 @@ const searchForm = reactive({
   status: null
 })
 
+const pagination = reactive({
+  page: 1,
+  size: 20,
+  total: 0
+})
+
 const discountType = ref('amount')
 
 const form = reactive({
@@ -270,7 +288,7 @@ const formatDate = (dateStr) => {
 
 const fetchProducts = async () => {
   try {
-    const res = await request.get('/products', { params: { status: 'ACTIVE' } })
+    const res = await request.get('/products/all', { params: { status: 'ACTIVE' } })
     products.value = res
   } catch (error) {
     console.error('获取商品列表失败:', error)
@@ -280,12 +298,16 @@ const fetchProducts = async () => {
 const fetchCoupons = async () => {
   loading.value = true
   try {
-    const params = {}
+    const params = {
+      page: pagination.page - 1,
+      size: pagination.size
+    }
     if (searchForm.keyword) params.keyword = searchForm.keyword
     if (searchForm.status) params.status = searchForm.status
     
     const res = await request.get('/coupons', { params })
-    coupons.value = res
+    coupons.value = res.list || []
+    pagination.total = res.total || 0
   } catch (error) {
     console.error('获取优惠券列表失败:', error)
   } finally {
@@ -293,13 +315,26 @@ const fetchCoupons = async () => {
   }
 }
 
+const handleSizeChange = (size) => {
+  pagination.size = size
+  pagination.page = 1
+  fetchCoupons()
+}
+
+const handleCurrentChange = (page) => {
+  pagination.page = page
+  fetchCoupons()
+}
+
 const handleSearch = () => {
+  pagination.page = 1
   fetchCoupons()
 }
 
 const resetSearch = () => {
   searchForm.keyword = ''
   searchForm.status = null
+  pagination.page = 1
   fetchCoupons()
 }
 
@@ -428,5 +463,11 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+.pagination-wrapper {
+  margin-top: 20px;
+  display: flex;
+  justify-content: flex-end;
 }
 </style>
