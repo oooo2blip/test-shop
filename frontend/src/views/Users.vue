@@ -39,7 +39,7 @@
         </div>
       </template>
       
-      <el-table :data="filteredUsers" v-loading="loading" style="width: 100%">
+      <el-table :data="users" v-loading="loading" style="width: 100%">
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="username" label="用户名" />
         <el-table-column prop="realName" label="真实姓名" />
@@ -74,6 +74,18 @@
           </template>
         </el-table-column>
       </el-table>
+      
+      <div class="pagination-wrapper">
+        <el-pagination
+          v-model:current-page="pagination.page"
+          v-model:page-size="pagination.size"
+          :page-sizes="[10, 20, 50]"
+          :total="pagination.total"
+          layout="total, sizes, prev, pager, next, jumper"
+          @size-change="handleSizeChange"
+          @current-change="handleCurrentChange"
+        />
+      </div>
     </el-card>
     
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="500px">
@@ -141,7 +153,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import request from '../utils/request'
@@ -161,20 +173,10 @@ const searchForm = reactive({
   role: null
 })
 
-const filteredUsers = computed(() => {
-  let result = users.value
-  if (searchForm.keyword) {
-    const keyword = searchForm.keyword.toLowerCase()
-    result = result.filter(u => 
-      u.username?.toLowerCase().includes(keyword) ||
-      u.realName?.toLowerCase().includes(keyword) ||
-      u.phone?.includes(keyword)
-    )
-  }
-  if (searchForm.role) {
-    result = result.filter(u => u.role === searchForm.role)
-  }
-  return result
+const pagination = reactive({
+  page: 1,
+  size: 20,
+  total: 0
 })
 
 const form = reactive({
@@ -233,8 +235,16 @@ const formatDate = (dateStr) => {
 const fetchUsers = async () => {
   loading.value = true
   try {
-    const res = await request.get('/users')
-    users.value = res
+    const params = {
+      page: pagination.page - 1,
+      size: pagination.size
+    }
+    if (searchForm.keyword) params.keyword = searchForm.keyword
+    if (searchForm.role) params.role = searchForm.role
+    
+    const res = await request.get('/users', { params })
+    users.value = res.list || []
+    pagination.total = res.total || 0
   } catch (error) {
     console.error('获取用户列表失败:', error)
   } finally {
@@ -242,13 +252,27 @@ const fetchUsers = async () => {
   }
 }
 
+const handleSizeChange = (size) => {
+  pagination.size = size
+  pagination.page = 1
+  fetchUsers()
+}
+
+const handleCurrentChange = (page) => {
+  pagination.page = page
+  fetchUsers()
+}
+
 const handleSearch = () => {
-  // 过滤在computed中处理
+  pagination.page = 1
+  fetchUsers()
 }
 
 const resetSearch = () => {
   searchForm.keyword = ''
   searchForm.role = null
+  pagination.page = 1
+  fetchUsers()
 }
 
 const handleAdd = () => {
@@ -379,5 +403,11 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+.pagination-wrapper {
+  margin-top: 20px;
+  display: flex;
+  justify-content: flex-end;
 }
 </style>

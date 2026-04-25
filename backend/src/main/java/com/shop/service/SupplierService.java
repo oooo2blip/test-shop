@@ -19,6 +19,16 @@ public class SupplierService {
     }
     
     public List<Supplier> getAllSuppliers(String keyword, Boolean active) {
+        Specification<Supplier> spec = buildSpecification(keyword, active);
+        return supplierRepository.findAll(spec);
+    }
+    
+    public org.springframework.data.domain.Page<Supplier> getAllSuppliersPageable(String keyword, Boolean active, org.springframework.data.domain.Pageable pageable) {
+        Specification<Supplier> spec = buildSpecification(keyword, active);
+        return supplierRepository.findAll(spec, pageable);
+    }
+    
+    private Specification<Supplier> buildSpecification(String keyword, Boolean active) {
         Specification<Supplier> spec = Specification.where(null);
         
         if (StringUtils.hasText(keyword)) {
@@ -37,7 +47,7 @@ public class SupplierService {
             );
         }
         
-        return supplierRepository.findAll(spec);
+        return spec;
     }
     
     public Supplier getSupplierById(Long id) {

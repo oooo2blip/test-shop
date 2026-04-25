@@ -1,19 +1,213 @@
 <template>
-  <div class="checkout">
+  <div class="checkout" @keydown="handleKeyDown" tabindex="0" ref="checkoutRef">
+    <el-dialog v-model="helpDialogVisible" title="收银台快捷键帮助" width="500px">
+      <el-table :data="shortcutList" style="width: 100%">
+        <el-table-column prop="key" label="按键" width="180" />
+        <el-table-column prop="description" label="功能" />
+      </el-table>
+    </el-dialog>
+
+    <el-dialog v-model="paymentDialogVisible" title="收银付款" width="500px" @open="focusCashInput">
+      <div class="payment-dialog">
+        <div class="payment-amounts">
+          <div class="amount-row">
+            <span class="amount-label">应付金额</span>
+            <span class="amount-value payable">¥{{ payableAmount.toFixed(2) }}</span>
+          </div>
+          <el-divider />
+          <div class="amount-row">
+            <span class="amount-label">支付方式</span>
+            <div class="payment-method-select">
+              <el-radio-group v-model="paymentMethod">
+                <el-radio-button label="CASH">现金</el-radio-button>
+                <el-radio-button label="ALIPAY">支付宝</el-radio-button>
+                <el-radio-button label="WECHAT">微信</el-radio-button>
+                <el-radio-button label="CARD">银行卡</el-radio-button>
+              </el-radio-group>
+            </div>
+          </div>
+          <div class="amount-row" v-if="paymentMethod === 'CASH'">
+            <span class="amount-label">实收金额</span>
+            <el-input-number
+              ref="cashInputRef"
+              v-model="cashReceived"
+              :min="0"
+              :precision="2"
+              :step="10"
+              size="large"
+              style="width: 200px"
+              @change="calculateChange"
+            />
+          </div>
+          <div class="amount-row" v-if="paymentMethod === 'CASH' && cashReceived > 0">
+            <span class="amount-label">找零金额</span>
+            <span class="amount-value change" :class="{ 'negative': changeAmount < 0 }">
+              ¥{{ changeAmount.toFixed(2) }}
+            </span>
+          </div>
+          <el-alert
+            v-if="paymentMethod === 'CASH' && cashReceived >= 1000"
+            title="大额现金提醒"
+            type="warning"
+            :closable="false"
+            show-icon
+          >
+            <template #default>
+              当前现金金额 ¥{{ cashReceived.toFixed(2) }} 超过1000元，请确认现金真伪
+            </template>
+          </el-alert>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="paymentDialogVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :disabled="paymentMethod === 'CASH' && cashReceived < payableAmount"
+          @click="confirmPayment"
+        >
+          确认付款
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="holdOrderDialogVisible" title="挂单列表" width="600px">
+      <el-empty v-if="holdOrders.length === 0" description="暂无挂单" />
+      <el-table v-else :data="holdOrders" style="width: 100%">
+        <el-table-column prop="holdTime" label="挂单时间" width="180">
+          <template #default="scope">
+            {{ formatHoldTime(scope.row.holdTime) }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="summary" label="商品摘要">
+          <template #default="scope">
+            <div v-if="scope.row.items.length > 0">
+              {{ scope.row.items[0].productName }}
+              <span v-if="scope.row.items.length > 1">
+                等{{ scope.row.items.length }}件商品
+              </span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="totalAmount" label="金额" width="120">
+          <template #default="scope">
+            ¥{{ scope.row.totalAmount.toFixed(2) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="150">
+          <template #default="scope">
+            <el-button type="primary" link @click="retrieveOrder(scope.$index)">
+              取单
+            </el-button>
+            <el-button type="danger" link @click="deleteHoldOrder(scope.$index)">
+              删除
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <template #footer>
+        <el-button @click="holdOrderDialogVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="refundDialogVisible" title="退款处理" width="800px">
+      <div class="refund-section">
+        <div class="search-section">
+          <el-input
+            v-model="refundOrderNo"
+            placeholder="请输入订单号或扫描订单条码"
+            style="width: 300px"
+            @keyup.enter="searchRefundOrder"
+          >
+            <template #append>
+              <el-button @click="searchRefundOrder">搜索</el-button>
+            </template>
+          </el-input>
+        </div>
+        <el-divider v-if="refundOrder" />
+        <div v-if="refundOrder" class="order-detail">
+          <el-descriptions :column="3" border size="small">
+            <el-descriptions-item label="订单号">{{ refundOrder.orderNo }}</el-descriptions-item>
+            <el-descriptions-item label="订单状态">
+              <el-tag :type="getStatusType(refundOrder.status)">
+                {{ getOrderStatusLabel(refundOrder.status) }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="订单金额">
+              ¥{{ refundOrder.totalAmount?.toFixed(2) }}
+            </el-descriptions-item>
+            <el-descriptions-item label="实付金额">
+              ¥{{ refundOrder.actualPaid?.toFixed(2) || '0.00' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="支付方式">
+              {{ getPaymentLabel(refundOrder.paymentMethod) }}
+            </el-descriptions-item>
+            <el-descriptions-item label="下单时间">
+              {{ formatDate(refundOrder.createdAt) }}
+            </el-descriptions-item>
+          </el-descriptions>
+          <h4 style="margin: 16px 0 8px;">退款商品选择</h4>
+          <el-table :data="refundOrder.items" style="width: 100%" @selection-change="handleRefundSelectionChange">
+            <el-table-column type="selection" width="55" />
+            <el-table-column prop="product.name" label="商品名称" />
+            <el-table-column label="单价" width="100">
+              <template #default="scope">
+                ¥{{ scope.row.unitPrice?.toFixed(2) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="quantity" label="数量" width="80" />
+            <el-table-column label="小计" width="120">
+              <template #default="scope">
+                ¥{{ scope.row.totalPrice?.toFixed(2) }}
+              </template>
+            </el-table-column>
+          </el-table>
+          <div class="refund-summary">
+            <span>已选退款金额：</span>
+            <span class="refund-amount">¥{{ refundAmount.toFixed(2) }}</span>
+          </div>
+          <el-divider />
+          <div class="refund-reason">
+            <el-form label-width="80px">
+              <el-form-item label="退款原因">
+                <el-select v-model="refundReason" placeholder="请选择退款原因" style="width: 300px">
+                  <el-option label="商品质量问题" value="商品质量问题" />
+                  <el-option label="顾客反悔" value="顾客反悔" />
+                  <el-option label="商品过期" value="商品过期" />
+                  <el-option label="其他原因" value="其他原因" />
+                </el-select>
+              </el-form-item>
+            </el-form>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="refundDialogVisible = false">取消</el-button>
+        <el-button
+          type="danger"
+          :disabled="!refundOrder || selectedRefundItems.length === 0 || !refundReason"
+          @click="confirmRefund"
+        >
+          确认退款
+        </el-button>
+      </template>
+    </el-dialog>
+
     <div class="checkout-left">
       <el-card class="product-section">
         <template #header>
           <div class="section-header">
             <span>商品扫描/选择商品</span>
+            <span class="shortcut-hint">Enter: 确认扫码</span>
           </div>
         </template>
         
         <div class="barcode-input">
           <el-input
             v-model="barcode"
-            placeholder="请扫描条码或输入商品ID"
+            placeholder="请扫描条码或输入商品ID (Enter确认)"
             size="large"
             @keyup.enter="addProductByBarcode"
+            ref="barcodeInputRef"
           >
             <template #append>
               <el-button type="primary" @click="addProductByBarcode">
@@ -92,7 +286,8 @@
       <el-card class="cart-section">
         <template #header>
           <div class="section-header">
-            <span>购物车 ({{ cartItems.length }} 件商品)</span>
+            <span>购物车 ({{ cartItems }} 件商品)</span>
+            <span class="shortcut-hint">Del/Backspace: 删除选中</span>
           </div>
         </template>
         
@@ -101,6 +296,8 @@
             v-for="(item, index) in cart"
             :key="item.productId"
             class="cart-item"
+            :class="{ 'selected': selectedCartIndex === index }"
+            @click="selectCartItem(index)"
           >
             <div class="cart-item-info">
               <div class="cart-item-name">{{ item.productName }}</div>
@@ -179,7 +376,22 @@
         
         <div class="action-buttons">
           <el-button size="large" @click="clearCart">
-            清空
+            <el-icon><Delete /></el-icon>
+            清空 (F5)
+          </el-button>
+          <el-button size="large" @click="holdOrder">
+            <el-icon><Document /></el-icon>
+            挂单 (F3)
+          </el-button>
+          <el-button size="large" @click="openHoldOrderDialog">
+            <el-icon><FolderOpened /></el-icon>
+            取单 (F4)
+          </el-button>
+        </div>
+        <div class="action-buttons" style="margin-top: 12px;">
+          <el-button type="info" size="large" @click="openHelpDialog">
+            <el-icon><QuestionFilled /></el-icon>
+            帮助 (F1)
           </el-button>
           <el-button
             type="primary"
@@ -194,10 +406,10 @@
             size="large"
             :disabled="cart.length === 0"
             :loading="checkoutLoading"
-            @click="handleCheckout"
+            @click="openPaymentDialog"
           >
             <el-icon><Check /></el-icon>
-            确认结账
+            付款 (F2)
           </el-button>
         </div>
       </el-card>
@@ -269,24 +481,35 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  Search, Money, Wallet, ChatDotRound, CreditCard, Check, Printer
+  Search, Money, Wallet, ChatDotRound, CreditCard, Check, Printer,
+  Delete, Document, FolderOpened, QuestionFilled
 } from '@element-plus/icons-vue'
 import request from '../utils/request'
+
+const router = useRouter()
+
+const checkoutRef = ref(null)
+const barcodeInputRef = ref(null)
+const cashInputRef = ref(null)
+
+const helpDialogVisible = ref(false)
+const paymentDialogVisible = ref(false)
+const holdOrderDialogVisible = ref(false)
+const refundDialogVisible = ref(false)
+const previewDialogVisible = ref(false)
 
 const barcode = ref('')
 const cartLoading = ref(false)
 const checkoutLoading = ref(false)
-const previewDialogVisible = ref(false)
 const lastOrderId = ref(null)
-const printDialogVisible = ref(false)
-const printPreviewContent = ref('')
 
 const quickProducts = ref([])
-
 const cart = ref([])
+const selectedCartIndex = ref(-1)
 
 const memberPhone = ref('')
 const selectedMember = ref(null)
@@ -294,8 +517,29 @@ const usePoints = ref(false)
 const pointsToUse = ref(0)
 
 const paymentMethod = ref('CASH')
-
+const cashReceived = ref(0)
 const currentUser = ref('店员')
+
+const holdOrders = ref([])
+const HOLD_ORDERS_KEY = 'checkout_hold_orders'
+const MAX_HOLD_ORDERS = 5
+
+const refundOrderNo = ref('')
+const refundOrder = ref(null)
+const selectedRefundItems = ref([])
+const refundReason = ref('')
+
+const shortcutList = ref([
+  { key: 'F1', description: '打开帮助窗口' },
+  { key: 'F2', description: '打开付款窗口' },
+  { key: 'F3', description: '挂单（保存当前购物车）' },
+  { key: 'F4', description: '打开取单窗口' },
+  { key: 'F5', description: '清空购物车' },
+  { key: 'F12', description: '返回桌面模式' },
+  { key: 'Enter', description: '确认扫码添加商品' },
+  { key: 'Esc', description: '关闭弹窗' },
+  { key: 'Delete / Backspace', description: '删除选中商品行' }
+])
 
 const cartItems = computed(() => {
   return cart.value.reduce((sum, item) => sum + item.quantity, 0)
@@ -314,6 +558,14 @@ const payableAmount = computed(() => {
   return Math.max(0, totalAmount.value - pointsDiscount.value)
 })
 
+const changeAmount = computed(() => {
+  return cashReceived.value - payableAmount.value
+})
+
+const refundAmount = computed(() => {
+  return selectedRefundItems.value.reduce((sum, item) => sum + (item.totalPrice || 0), 0)
+})
+
 const earnedPoints = computed(() => {
   if (!selectedMember.value) return 0
   return Math.floor(payableAmount.value)
@@ -327,13 +579,44 @@ const currentTime = computed(() => {
   return new Date().toLocaleTimeString('zh-CN')
 })
 
+const loadHoldOrders = () => {
+  try {
+    const saved = localStorage.getItem(HOLD_ORDERS_KEY)
+    if (saved) {
+      holdOrders.value = JSON.parse(saved)
+    }
+  } catch (e) {
+    holdOrders.value = []
+  }
+}
+
+const saveHoldOrders = () => {
+  localStorage.setItem(HOLD_ORDERS_KEY, JSON.stringify(holdOrders.value))
+}
+
 const fetchQuickProducts = async () => {
   try {
-    const res = await request.get('/products', { params: { status: 'ACTIVE' } })
+    const res = await request.get('/products/all', { params: { status: 'ACTIVE' } })
     quickProducts.value = res.slice(0, 12)
   } catch (error) {
     console.error('获取商品列表失败:', error)
   }
+}
+
+const focusCashInput = () => {
+  nextTick(() => {
+    if (cashInputRef.value) {
+      cashInputRef.value.focus()
+    }
+  })
+}
+
+const calculateChange = () => {
+  // computed automatically
+}
+
+const selectCartItem = (index) => {
+  selectedCartIndex.value = selectedCartIndex.value === index ? -1 : index
 }
 
 const addProductByBarcode = async () => {
@@ -345,6 +628,11 @@ const addProductByBarcode = async () => {
     const res = await request.get(`/checkout/product/${barcode.value}`)
     addProductToCart(res)
     barcode.value = ''
+    nextTick(() => {
+      if (barcodeInputRef.value) {
+        barcodeInputRef.value.focus()
+      }
+    })
   } catch (error) {
     ElMessage.error('商品不存在')
   }
@@ -362,6 +650,7 @@ const addProductToCart = (product) => {
       quantity: 1
     })
   }
+  ElMessage.success('商品已添加')
 }
 
 const increaseQuantity = (index) => {
@@ -376,14 +665,29 @@ const decreaseQuantity = (index) => {
 
 const removeItem = (index) => {
   cart.value.splice(index, 1)
+  if (selectedCartIndex.value === index) {
+    selectedCartIndex.value = -1
+  } else if (selectedCartIndex.value > index) {
+    selectedCartIndex.value--
+  }
 }
 
 const clearCart = () => {
-  cart.value = []
-  selectedMember.value = null
-  memberPhone.value = ''
-  usePoints.value = false
-  pointsToUse.value = 0
+  if (cart.value.length === 0) return
+  
+  ElMessageBox.confirm('确定要清空购物车吗？', '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(() => {
+    cart.value = []
+    selectedMember.value = null
+    memberPhone.value = ''
+    usePoints.value = false
+    pointsToUse.value = 0
+    selectedCartIndex.value = -1
+    ElMessage.success('购物车已清空')
+  }).catch(() => {})
 }
 
 const searchMember = async () => {
@@ -408,6 +712,232 @@ const togglePointsUse = () => {
   }
 }
 
+const openHelpDialog = () => {
+  helpDialogVisible.value = true
+}
+
+const openPaymentDialog = () => {
+  if (cart.value.length === 0) {
+    ElMessage.warning('请先添加商品')
+    return
+  }
+  cashReceived.value = payableAmount.value
+  paymentDialogVisible.value = true
+}
+
+const openHoldOrderDialog = () => {
+  loadHoldOrders()
+  holdOrderDialogVisible.value = true
+}
+
+const openRefundDialog = () => {
+  refundOrderNo.value = ''
+  refundOrder.value = null
+  selectedRefundItems.value = []
+  refundReason.value = ''
+  refundDialogVisible.value = true
+}
+
+const holdOrder = () => {
+  if (cart.value.length === 0) {
+    ElMessage.warning('购物车为空，无法挂单')
+    return
+  }
+  
+  loadHoldOrders()
+  
+  if (holdOrders.value.length >= MAX_HOLD_ORDERS) {
+    ElMessage.warning(`挂单数量已达上限（${MAX_HOLD_ORDERS}单），请先处理已挂订单`)
+    return
+  }
+  
+  const holdItem = {
+    holdTime: Date.now(),
+    items: JSON.parse(JSON.stringify(cart.value)),
+    totalAmount: totalAmount.value,
+    memberId: selectedMember.value?.id || null,
+    member: selectedMember.value ? JSON.parse(JSON.stringify(selectedMember.value)) : null,
+    usePoints: usePoints.value,
+    pointsToUse: pointsToUse.value,
+    paymentMethod: paymentMethod.value
+  }
+  
+  holdOrders.value.push(holdItem)
+  saveHoldOrders()
+  
+  ElMessage.success(`挂单成功，当前挂单数：${holdOrders.value.length}`)
+  clearCartWithoutConfirm()
+}
+
+const clearCartWithoutConfirm = () => {
+  cart.value = []
+  selectedMember.value = null
+  memberPhone.value = ''
+  usePoints.value = false
+  pointsToUse.value = 0
+  selectedCartIndex.value = -1
+}
+
+const retrieveOrder = (index) => {
+  if (cart.value.length > 0) {
+    ElMessageBox.confirm(
+      '当前购物车有商品，取单将覆盖当前购物车，是否继续？',
+      '提示',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    ).then(() => {
+      doRetrieveOrder(index)
+    }).catch(() => {})
+  } else {
+    doRetrieveOrder(index)
+  }
+}
+
+const doRetrieveOrder = (index) => {
+  const holdItem = holdOrders.value[index]
+  
+  cart.value = JSON.parse(JSON.stringify(holdItem.items))
+  
+  if (holdItem.member) {
+    selectedMember.value = JSON.parse(JSON.stringify(holdItem.member))
+    memberPhone.value = holdItem.member.phone
+    usePoints.value = holdItem.usePoints
+    pointsToUse.value = holdItem.pointsToUse
+  }
+  
+  paymentMethod.value = holdItem.paymentMethod
+  
+  holdOrders.value.splice(index, 1)
+  saveHoldOrders()
+  
+  holdOrderDialogVisible.value = false
+  ElMessage.success('取单成功')
+}
+
+const deleteHoldOrder = (index) => {
+  ElMessageBox.confirm('确定要删除该挂单吗？', '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(() => {
+    holdOrders.value.splice(index, 1)
+    saveHoldOrders()
+    ElMessage.success('删除成功')
+  }).catch(() => {})
+}
+
+const formatHoldTime = (timestamp) => {
+  const date = new Date(timestamp)
+  return date.toLocaleString('zh-CN')
+}
+
+const confirmPayment = async () => {
+  checkoutLoading.value = true
+  
+  try {
+    const requestData = {
+      items: cart.value.map(item => ({
+        productId: item.productId,
+        quantity: item.quantity
+      })),
+      paymentMethod: paymentMethod.value,
+      discountAmount: pointsDiscount.value > 0 ? pointsDiscount.value : null,
+      pointsUsed: usePoints.value ? pointsToUse.value : null
+    }
+    
+    if (selectedMember.value) {
+      requestData.memberId = selectedMember.value.id
+    }
+    
+    const order = await request.post('/checkout', requestData)
+    lastOrderId.value = order.id
+    
+    paymentDialogVisible.value = false
+    ElMessage.success('结账成功')
+    
+    try {
+      await request.post(`/print/order/${order.id}`)
+      ElMessage.success('小票打印成功')
+    } catch (printError) {
+      ElMessage.error('小票打印失败：' + (printError.message || '未知错误'))
+    }
+    
+    clearCartWithoutConfirm()
+  } catch (error) {
+    console.error('结账失败:', error)
+  } finally {
+    checkoutLoading.value = false
+  }
+}
+
+const searchRefundOrder = async () => {
+  if (!refundOrderNo.value) {
+    ElMessage.warning('请输入订单号')
+    return
+  }
+  
+  try {
+    const res = await request.get('/orders', {
+      params: { keyword: refundOrderNo.value, page: 0, size: 1 }
+    })
+    
+    if (res.list && res.list.length > 0) {
+      const order = res.list[0]
+      if (order.status !== 'PAID' && order.status !== 'COMPLETED') {
+        ElMessage.warning('只有已付款或已完成的订单才能退款')
+        return
+      }
+      
+      const fullOrder = await request.get(`/orders/${order.id}`)
+      refundOrder.value = fullOrder
+      selectedRefundItems.value = []
+    } else {
+      ElMessage.warning('未找到该订单')
+    }
+  } catch (error) {
+    ElMessage.error('查询订单失败')
+  }
+}
+
+const handleRefundSelectionChange = (selection) => {
+  selectedRefundItems.value = selection
+}
+
+const confirmRefund = async () => {
+  if (selectedRefundItems.value.length === 0) {
+    ElMessage.warning('请选择要退款的商品')
+    return
+  }
+  
+  try {
+    await ElMessageBox.confirm(
+      `确定要退款 ¥${refundAmount.toFixed(2)} 吗？`,
+      '确认退款',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    
+    const itemIds = selectedRefundItems.value.map(item => item.id)
+    await request.post(`/orders/${refundOrder.value.id}/refund`, {
+      itemIds,
+      reason: refundReason.value
+    })
+    
+    ElMessage.success('退款成功')
+    refundDialogVisible.value = false
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('退款失败:', error)
+    }
+  }
+}
+
 const getLevelLabel = (level) => {
   const labels = {
     1: '普通会员',
@@ -426,6 +956,36 @@ const getPaymentLabel = (method) => {
     'CARD': '银行卡'
   }
   return labels[method] || method
+}
+
+const getStatusType = (status) => {
+  const types = {
+    'PENDING': 'warning',
+    'PAID': 'primary',
+    'COMPLETED': 'success',
+    'CANCELLED': 'info',
+    'REFUNDED': 'danger',
+    'PARTIALLY_REFUNDED': 'warning'
+  }
+  return types[status] || 'info'
+}
+
+const getOrderStatusLabel = (status) => {
+  const labels = {
+    'PENDING': '待付款',
+    'PAID': '已付款',
+    'COMPLETED': '已完成',
+    'CANCELLED': '已取消',
+    'REFUNDED': '已退款',
+    'PARTIALLY_REFUNDED': '部分退款'
+  }
+  return labels[status] || status
+}
+
+const formatDate = (dateStr) => {
+  if (!dateStr) return '-'
+  const date = new Date(dateStr)
+  return date.toLocaleString('zh-CN')
 }
 
 const openPreview = () => {
@@ -447,52 +1007,84 @@ const printReceipt = async () => {
   }
 }
 
-const printReceiptByOrderId = async (orderId) => {
-  try {
-    await request.post(`/print/order/${orderId}`)
-    ElMessage.success('打印成功')
-  } catch (error) {
-    console.error('打印失败:', error)
-    ElMessage.error(error.response?.data?.message || '打印失败')
-  }
-}
-
-const handleCheckout = async () => {
-  if (cart.value.length === 0) {
-    ElMessage.warning('请先添加商品')
+const handleKeyDown = (event) => {
+  if (helpDialogVisible.value || paymentDialogVisible.value || 
+      holdOrderDialogVisible.value || refundDialogVisible.value ||
+      previewDialogVisible.value) {
+    if (event.key === 'Escape') {
+      helpDialogVisible.value = false
+      paymentDialogVisible.value = false
+      holdOrderDialogVisible.value = false
+      refundDialogVisible.value = false
+      previewDialogVisible.value = false
+    }
     return
   }
   
-  checkoutLoading.value = true
-  try {
-    const requestData = {
-      items: cart.value.map(item => ({
-        productId: item.productId,
-        quantity: item.quantity
-      })),
-      paymentMethod: paymentMethod.value,
-      discountAmount: pointsDiscount.value > 0 ? pointsDiscount.value : null,
-      pointsUsed: usePoints.value ? pointsToUse.value : null
-    }
-    
-    if (selectedMember.value) {
-      requestData.memberId = selectedMember.value.id
-    }
-    
-    const order = await request.post('/checkout', requestData)
-    lastOrderId.value = order.id
-    
-    ElMessage.success('结账成功')
-    clearCart()
-  } catch (error) {
-    console.error('结账失败:', error)
-  } finally {
-    checkoutLoading.value = false
+  switch (event.key) {
+    case 'F1':
+      event.preventDefault()
+      openHelpDialog()
+      break
+    case 'F2':
+      event.preventDefault()
+      openPaymentDialog()
+      break
+    case 'F3':
+      event.preventDefault()
+      holdOrder()
+      break
+    case 'F4':
+      event.preventDefault()
+      openHoldOrderDialog()
+      break
+    case 'F5':
+      event.preventDefault()
+      clearCart()
+      break
+    case 'F12':
+      event.preventDefault()
+      ElMessageBox.confirm('确定要退出收银台吗？', '提示', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }).then(() => {
+        router.push('/dashboard')
+      }).catch(() => {})
+      break
+    case 'Delete':
+    case 'Backspace':
+      if (selectedCartIndex.value >= 0 && selectedCartIndex.value < cart.value.length) {
+        event.preventDefault()
+        removeItem(selectedCartIndex.value)
+      }
+      break
+    case 'Enter':
+      if (document.activeElement?.tagName !== 'INPUT') {
+        event.preventDefault()
+        nextTick(() => {
+          if (barcodeInputRef.value) {
+            barcodeInputRef.value.focus()
+          }
+        })
+      }
+      break
   }
 }
 
 onMounted(() => {
   fetchQuickProducts()
+  loadHoldOrders()
+  
+  nextTick(() => {
+    if (checkoutRef.value) {
+      checkoutRef.value.focus()
+    }
+  })
+})
+
+onUnmounted(() => {
+  // cleanup
 })
 </script>
 
@@ -501,6 +1093,7 @@ onMounted(() => {
   display: flex;
   gap: 20px;
   height: calc(100vh - 140px);
+  outline: none;
 }
 
 .checkout-left {
@@ -511,7 +1104,7 @@ onMounted(() => {
 }
 
 .checkout-right {
-  width: 450px;
+  width: 480px;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -522,6 +1115,12 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   font-weight: bold;
+}
+
+.shortcut-hint {
+  font-size: 12px;
+  color: #909399;
+  font-weight: normal;
 }
 
 .barcode-input {
@@ -593,7 +1192,7 @@ onMounted(() => {
 }
 
 .cart-list {
-  max-height: 300px;
+  max-height: 280px;
   overflow-y: auto;
 }
 
@@ -602,10 +1201,18 @@ onMounted(() => {
   align-items: center;
   padding: 12px 0;
   border-bottom: 1px solid #ebeef5;
+  cursor: pointer;
+  transition: background-color 0.2s;
 }
 
-.cart-item:last-child {
-  border-bottom: none;
+.cart-item:hover {
+  background-color: #f5f7fa;
+}
+
+.cart-item.selected {
+  background-color: #ecf5ff;
+  border-left: 3px solid #409eff;
+  padding-left: 9px;
 }
 
 .cart-item-info {
@@ -711,6 +1318,79 @@ onMounted(() => {
 
 .action-buttons .el-button {
   flex: 1;
+}
+
+.payment-dialog {
+  padding: 10px 0;
+}
+
+.payment-amounts {
+  padding: 20px;
+  background-color: #f5f7fa;
+  border-radius: 8px;
+}
+
+.amount-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.amount-row:last-child {
+  margin-bottom: 0;
+}
+
+.amount-label {
+  font-size: 16px;
+  color: #606266;
+}
+
+.amount-value {
+  font-size: 24px;
+  font-weight: bold;
+}
+
+.amount-value.payable {
+  color: #f56c6c;
+}
+
+.amount-value.change {
+  color: #67c23a;
+}
+
+.amount-value.change.negative {
+  color: #f56c6c;
+}
+
+.payment-method-select {
+  margin-left: 16px;
+}
+
+.refund-section {
+  padding: 10px 0;
+}
+
+.search-section {
+  margin-bottom: 16px;
+}
+
+.refund-summary {
+  margin-top: 16px;
+  padding: 12px;
+  background-color: #fdf6ec;
+  border-radius: 4px;
+  text-align: right;
+}
+
+.refund-amount {
+  font-size: 20px;
+  font-weight: bold;
+  color: #f56c6c;
+}
+
+.refund-reason {
+  margin-top: 16px;
 }
 
 .receipt {

@@ -6,6 +6,8 @@ import com.shop.entity.*;
 import com.shop.repository.OrderRepository;
 import com.shop.repository.ProductRepository;
 import com.shop.repository.UserRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -89,9 +91,35 @@ public class OrderService {
         return orderRepository.findAll();
     }
     
+    public Page<Order> getAllOrdersPageable(OrderStatus status, String keyword, Pageable pageable) {
+        Specification<Order> spec = Specification.where(null);
+        
+        if (status != null) {
+            spec = spec.and((root, query, cb) ->
+                    cb.equal(root.get("status"), status)
+            );
+        }
+        
+        if (StringUtils.hasText(keyword)) {
+            spec = spec.and((root, query, cb) ->
+                    cb.like(root.get("orderNo"), "%" + keyword.toUpperCase() + "%")
+            );
+        }
+        
+        return orderRepository.findAll(spec, pageable);
+    }
+    
     public List<Order> getMyOrders() {
         User currentUser = getCurrentUser();
         return orderRepository.findByUser(currentUser);
+    }
+    
+    public Page<Order> getMyOrdersPageable(Pageable pageable) {
+        User currentUser = getCurrentUser();
+        Specification<Order> spec = Specification.where((root, query, cb) ->
+                cb.equal(root.get("user"), currentUser)
+        );
+        return orderRepository.findAll(spec, pageable);
     }
     
     public Order getOrderById(Long id) {
@@ -131,6 +159,44 @@ public class OrderService {
         }
         
         order.setStatus(OrderStatus.CANCELLED);
+        return orderRepository.save(order);
+    }
+    
+    @Transactional
+    public Order refundOrder(Long id, List<Long> itemIds, String reason) {
+        Order order = getOrderById(id);
+        
+        if (order.getStatus() != OrderStatus.PAID && order.getStatus() != OrderStatus.COMPLETED) {
+            throw new RuntimeException("只有已付款或已完成的订单才能退款");
+        }
+        
+        if (itemIds == null || itemIds.isEmpty()) {
+            throw new RuntimeException("请选择要退款的商品");
+        }
+        
+        BigDecimal refundAmount = BigDecimal.ZERO;
+        
+        for (OrderItem item : order.getItems()) {
+            if (itemIds.contains(item.getId())) {
+                refundAmount = refundAmount.add(item.getTotalPrice());
+                
+                Product product = item.getProduct();
+                product.setStock(product.getStock() + item.getQuantity());
+                productRepository.save(product);
+            }
+        }
+        
+        if (refundAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new RuntimeException("退款金额不能为零");
+        }
+        
+        boolean allItemsRefunded = itemIds.size() == order.getItems().size();
+        if (allItemsRefunded) {
+            order.setStatus(OrderStatus.REFUNDED);
+        } else {
+            order.setStatus(OrderStatus.PARTIALLY_REFUNDED);
+        }
+        
         return orderRepository.save(order);
     }
     

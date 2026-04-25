@@ -103,6 +103,18 @@
           </template>
         </el-table-column>
       </el-table>
+      
+      <div class="pagination-wrapper">
+        <el-pagination
+          v-model:current-page="pagination.page"
+          v-model:page-size="pagination.size"
+          :page-sizes="[10, 20, 50]"
+          :total="pagination.total"
+          layout="total, sizes, prev, pager, next, jumper"
+          @size-change="handleSizeChange"
+          @current-change="handleCurrentChange"
+        />
+      </div>
     </el-card>
   </div>
 </template>
@@ -126,6 +138,12 @@ const searchForm = reactive({
   status: null
 })
 
+const pagination = reactive({
+  page: 1,
+  size: 20,
+  total: 0
+})
+
 const fetchCategories = async () => {
   try {
     const res = await request.get('/categories')
@@ -138,13 +156,17 @@ const fetchCategories = async () => {
 const fetchProducts = async () => {
   loading.value = true
   try {
-    const params = {}
+    const params = {
+      page: pagination.page - 1,
+      size: pagination.size
+    }
     if (searchForm.keyword) params.keyword = searchForm.keyword
     if (searchForm.categoryId) params.categoryId = searchForm.categoryId
     if (searchForm.status) params.status = searchForm.status
     
     const res = await request.get('/products', { params })
-    products.value = res
+    products.value = res.list || []
+    pagination.total = res.total || 0
   } catch (error) {
     console.error('获取商品列表失败:', error)
   } finally {
@@ -152,7 +174,19 @@ const fetchProducts = async () => {
   }
 }
 
+const handleSizeChange = (size) => {
+  pagination.size = size
+  pagination.page = 1
+  fetchProducts()
+}
+
+const handleCurrentChange = (page) => {
+  pagination.page = page
+  fetchProducts()
+}
+
 const handleSearch = () => {
+  pagination.page = 1
   fetchProducts()
 }
 
@@ -160,6 +194,7 @@ const resetSearch = () => {
   searchForm.keyword = ''
   searchForm.categoryId = null
   searchForm.status = null
+  pagination.page = 1
   fetchProducts()
 }
 
@@ -233,5 +268,11 @@ onMounted(() => {
 .low-stock {
   color: #f56c6c;
   font-weight: bold;
+}
+
+.pagination-wrapper {
+  margin-top: 20px;
+  display: flex;
+  justify-content: flex-end;
 }
 </style>

@@ -3,6 +3,8 @@ package com.shop.service;
 import com.shop.entity.Product;
 import com.shop.entity.ProductStatus;
 import com.shop.repository.ProductRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +27,8 @@ public class ProductService {
             spec = spec.and((root, query, cb) ->
                     cb.or(
                             cb.like(root.get("name"), "%" + keyword + "%"),
-                            cb.like(root.get("description"), "%" + keyword + "%")
+                            cb.like(root.get("description"), "%" + keyword + "%"),
+                            cb.like(root.get("barcode"), "%" + keyword + "%")
                     )
             );
         }
@@ -43,6 +46,34 @@ public class ProductService {
         }
         
         return productRepository.findAll(spec);
+    }
+    
+    public Page<Product> getAllProductsPageable(String keyword, Long categoryId, ProductStatus status, Pageable pageable) {
+        Specification<Product> spec = Specification.where(null);
+        
+        if (StringUtils.hasText(keyword)) {
+            spec = spec.and((root, query, cb) ->
+                    cb.or(
+                            cb.like(root.get("name"), "%" + keyword + "%"),
+                            cb.like(root.get("description"), "%" + keyword + "%"),
+                            cb.like(root.get("barcode"), "%" + keyword + "%")
+                    )
+            );
+        }
+        
+        if (categoryId != null) {
+            spec = spec.and((root, query, cb) ->
+                    cb.equal(root.get("category").get("id"), categoryId)
+            );
+        }
+        
+        if (status != null) {
+            spec = spec.and((root, query, cb) ->
+                    cb.equal(root.get("status"), status)
+            );
+        }
+        
+        return productRepository.findAll(spec, pageable);
     }
     
     public Product getProductById(Long id) {
