@@ -97,23 +97,23 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import request from '../utils/request'
 
 const route = useRoute()
 const router = useRouter()
 
-const formRef = ref<FormInstance>()
+const formRef = ref(null)
 const loading = ref(false)
 const categories = ref([])
 
 const isEdit = computed(() => !!route.params.id)
 
 const form = reactive({
-  id: null as number | null,
+  id: null,
   name: '',
   description: '',
-  categoryId: null as number | null,
+  categoryId: null,
   price: 0,
   purchasePrice: 0,
   stock: 0,
@@ -121,7 +121,7 @@ const form = reactive({
   status: 'ACTIVE'
 })
 
-const rules: FormRules = {
+const rules = {
   name: [{ required: true, message: '请输入商品名称', trigger: 'blur' }],
   price: [{ required: true, message: '请输入售价', trigger: 'blur' }],
   stock: [{ required: true, message: '请输入库存', trigger: 'blur' }]

@@ -66,7 +66,7 @@
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import request from '../utils/request'
 
@@ -75,15 +75,15 @@ const submitting = ref(false)
 const dialogVisible = ref(false)
 const categories = ref([])
 const isEdit = ref(false)
-const formRef = ref<FormInstance>()
+const formRef = ref(null)
 
 const form = reactive({
-  id: null as number | null,
+  id: null,
   name: '',
   description: ''
 })
 
-const rules: FormRules = {
+const rules = {
   name: [{ required: true, message: '请输入分类名称', trigger: 'blur' }]
 }
 
