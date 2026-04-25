@@ -34,6 +34,16 @@ public class PromotionService {
     }
     
     public List<Promotion> getAllPromotions(String keyword, PromotionType type, PromotionStatus status) {
+        Specification<Promotion> spec = buildSpecification(keyword, type, status);
+        return promotionRepository.findAll(spec);
+    }
+    
+    public org.springframework.data.domain.Page<Promotion> getAllPromotionsPageable(String keyword, PromotionType type, PromotionStatus status, org.springframework.data.domain.Pageable pageable) {
+        Specification<Promotion> spec = buildSpecification(keyword, type, status);
+        return promotionRepository.findAll(spec, pageable);
+    }
+    
+    private Specification<Promotion> buildSpecification(String keyword, PromotionType type, PromotionStatus status) {
         Specification<Promotion> spec = Specification.where(null);
         
         if (StringUtils.hasText(keyword)) {
@@ -54,7 +64,7 @@ public class PromotionService {
             );
         }
         
-        return promotionRepository.findAll(spec);
+        return spec;
     }
     
     public Promotion getPromotionById(Long id) {

@@ -1,15 +1,18 @@
 package com.shop.controller;
 
+import com.shop.common.ApiResponse;
+import com.shop.common.PageResult;
 import com.shop.dto.StockAdjustmentRequest;
 import com.shop.entity.Product;
 import com.shop.entity.StockAdjustment;
 import com.shop.service.InventoryService;
 import jakarta.validation.Valid;
-import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.*;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/inventory")
@@ -22,33 +25,51 @@ public class InventoryController {
     }
     
     @GetMapping
-    public List<Product> getInventoryList(
+    public ApiResponse<PageResult<Product>> getInventoryList(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) Boolean lowStockOnly,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "id") String sort,
+            @RequestParam(defaultValue = "desc") String direction) {
+        
+        Sort sortOrder = direction.equalsIgnoreCase("asc") 
+            ? Sort.by(sort).ascending() 
+            : Sort.by(sort).descending();
+        
+        Pageable pageable = PageRequest.of(page, size, sortOrder);
+        
+        Page<Product> inventoryPage = inventoryService.getAllInventoryPageable(keyword, categoryId, lowStockOnly, pageable);
+        
+        return ApiResponse.success(PageResult.of(inventoryPage));
+    }
+    
+    @GetMapping("/all")
+    public ApiResponse<List<Product>> getInventoryListWithoutPagination(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) Boolean lowStockOnly) {
-        return inventoryService.getAllInventory(keyword, categoryId, lowStockOnly);
+        List<Product> products = inventoryService.getAllInventory(keyword, categoryId, lowStockOnly);
+        return ApiResponse.success(products);
     }
     
     @GetMapping("/low-stock")
-    public List<Product> getLowStockProducts() {
-        return inventoryService.getLowStockProducts();
+    public ApiResponse<List<Product>> getLowStockProducts() {
+        List<Product> products = inventoryService.getLowStockProducts();
+        return ApiResponse.success(products);
     }
     
     @GetMapping("/adjustments")
-    public List<StockAdjustment> getAdjustmentHistory(
+    public ApiResponse<List<StockAdjustment>> getAdjustmentHistory(
             @RequestParam(required = false) Long productId) {
-        return inventoryService.getAdjustmentHistory(productId);
+        List<StockAdjustment> adjustments = inventoryService.getAdjustmentHistory(productId);
+        return ApiResponse.success(adjustments);
     }
     
     @PostMapping("/adjust")
-    public ResponseEntity<?> createAdjustment(@Valid @RequestBody StockAdjustmentRequest request) {
-        try {
-            StockAdjustment adjustment = inventoryService.createAdjustment(request);
-            return ResponseEntity.ok(adjustment);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<StockAdjustment> createAdjustment(@Valid @RequestBody StockAdjustmentRequest request) {
+        StockAdjustment adjustment = inventoryService.createAdjustment(request);
+        return ApiResponse.success("库存调整成功", adjustment);
     }
 }
