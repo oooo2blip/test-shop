@@ -62,10 +62,18 @@
             {{ formatDate(scope.row.createdAt) }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="280" fixed="right">
           <template #default="scope">
             <el-button type="primary" link @click.stop="handleViewDetail(scope.row)">
               详情
+            </el-button>
+            <el-button
+              v-if="scope.row.status === 'PAID' || scope.row.status === 'COMPLETED'"
+              type="success"
+              link
+              @click.stop="handlePrint(scope.row)"
+            >
+              打印
             </el-button>
             <el-button
               v-if="scope.row.status === 'PENDING'"
@@ -129,6 +137,13 @@
       </div>
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button
+          v-if="currentOrder && (currentOrder.status === 'PAID' || currentOrder.status === 'COMPLETED')"
+          type="primary"
+          @click="handlePrint(currentOrder)"
+        >
+          打印小票
+        </el-button>
       </template>
     </el-dialog>
   </div>
@@ -219,6 +234,16 @@ const handleCancel = async (row) => {
     if (error !== 'cancel') {
       console.error('取消失败:', error)
     }
+  }
+}
+
+const handlePrint = async (row) => {
+  try {
+    await request.post(`/print/order/${row.id}`)
+    ElMessage.success('打印成功')
+  } catch (error) {
+    console.error('打印失败:', error)
+    ElMessage.error(error.response?.data?.message || '打印失败')
   }
 }
 

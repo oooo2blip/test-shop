@@ -4,6 +4,7 @@ import com.shop.dto.CheckoutRequest;
 import com.shop.dto.OrderItemRequest;
 import com.shop.entity.*;
 import com.shop.repository.*;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,7 @@ public class CheckoutService {
     private final MemberRepository memberRepository;
     private final UserRepository userRepository;
     private final PointsAdjustmentRepository pointsAdjustmentRepository;
+    private final ApplicationEventPublisher eventPublisher;
     
     private static final BigDecimal POINTS_RATE = new BigDecimal("0.01");
     private static final int POINTS_PER_YUAN = 1;
@@ -29,12 +31,14 @@ public class CheckoutService {
                            ProductRepository productRepository,
                            MemberRepository memberRepository,
                            UserRepository userRepository,
-                           PointsAdjustmentRepository pointsAdjustmentRepository) {
+                           PointsAdjustmentRepository pointsAdjustmentRepository,
+                           ApplicationEventPublisher eventPublisher) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.memberRepository = memberRepository;
         this.userRepository = userRepository;
         this.pointsAdjustmentRepository = pointsAdjustmentRepository;
+        this.eventPublisher = eventPublisher;
     }
     
     @Transactional
@@ -133,6 +137,8 @@ public class CheckoutService {
                 pointsAdjustmentRepository.save(pointsAdjustment);
             }
         }
+        
+        eventPublisher.publishEvent(new OrderCompletedEvent(savedOrder));
         
         return savedOrder;
     }
