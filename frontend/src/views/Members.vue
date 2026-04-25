@@ -45,7 +45,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="createdAt" label="注册时间" width="180" />
-        <el-table-column label="操作" width="280" fixed="right">
+        <el-table-column label="操作" width="350" fixed="right">
           <template #default="scope">
             <el-button type="primary" link @click="openEditDialog(scope.row)">
               编辑
@@ -53,7 +53,10 @@
             <el-button type="warning" link @click="openPointsDialog(scope.row)">
               积分调整
             </el-button>
-            <el-button type="info" link @click="viewOrders(scope.row)">
+            <el-button type="info" link @click="viewPointsHistory(scope.row)">
+              积分历史
+            </el-button>
+            <el-button type="success" link @click="viewOrders(scope.row)">
               消费历史
             </el-button>
             <el-button type="danger" link @click="handleDelete(scope.row)">
@@ -117,25 +120,78 @@
     <el-dialog
       v-model="pointsDialogVisible"
       title="积分调整"
-      width="500px"
+      width="550px"
     >
-      <el-form :model="pointsForm" label-width="100px">
-        <el-form-item label="会员姓名">
-          <el-input :value="currentMember?.name" disabled />
-        </el-form-item>
-        <el-form-item label="当前积分">
-          <el-input :value="currentMember?.points" disabled />
-        </el-form-item>
+      <el-card class="points-info-card" shadow="never">
+        <div class="points-info-row">
+          <div class="points-info-item">
+            <div class="points-info-label">会员姓名</div>
+            <div class="points-info-value">{{ currentMember?.name }}</div>
+          </div>
+          <div class="points-info-item">
+            <div class="points-info-label">当前积分</div>
+            <div class="points-info-value current">{{ currentMember?.points || 0 }}</div>
+          </div>
+        </div>
+        <div class="points-info-row adjust-row">
+          <div class="points-info-item">
+            <div class="points-info-label">调整积分</div>
+            <div class="points-info-value" :class="pointsForm.points >= 0 ? 'add' : 'sub'">
+              {{ pointsForm.points >= 0 ? '+' : '' }}{{ pointsForm.points }}
+            </div>
+          </div>
+          <div class="points-info-item">
+            <div class="points-info-label">调整后积分</div>
+            <div class="points-info-value after">{{ adjustedPoints }}</div>
+          </div>
+        </div>
+      </el-card>
+
+      <el-form :model="pointsForm" label-width="100px" style="margin-top: 20px">
         <el-form-item label="调整积分">
-          <el-input-number v-model="pointsForm.points" :min="-99999" :max="99999" />
-          <div class="points-tip">正数为增加积分，负数为扣除积分</div>
+          <div class="points-adjust-input">
+            <el-input-number 
+              v-model="pointsForm.points" 
+              :min="-99999" 
+              :max="99999"
+              size="large"
+              controls-position="right"
+            />
+          </div>
+          <div class="quick-buttons">
+            <span class="quick-label">快速调整：</span>
+            <div class="quick-add">
+              <el-button size="small" @click="quickAddPoints(10)">+10</el-button>
+              <el-button size="small" @click="quickAddPoints(50)">+50</el-button>
+              <el-button size="small" @click="quickAddPoints(100)">+100</el-button>
+              <el-button size="small" @click="quickAddPoints(500)">+500</el-button>
+              <el-button size="small" @click="quickAddPoints(1000)">+1000</el-button>
+            </div>
+            <div class="quick-sub" style="margin-top: 8px">
+              <el-button size="small" @click="quickSubPoints(10)">-10</el-button>
+              <el-button size="small" @click="quickSubPoints(50)">-50</el-button>
+              <el-button size="small" @click="quickSubPoints(100)">-100</el-button>
+              <el-button size="small" @click="quickSubPoints(500)">-500</el-button>
+              <el-button size="small" @click="quickSubPoints(1000)">-1000</el-button>
+            </div>
+          </div>
         </el-form-item>
         <el-form-item label="调整原因">
+          <el-select v-model="pointsForm.reason" placeholder="请选择或输入调整原因" style="width: 100%">
+            <el-option label="消费获得" value="消费获得" />
+            <el-option label="积分兑换" value="积分兑换" />
+            <el-option label="积分抵扣" value="积分抵扣" />
+            <el-option label="活动赠送" value="活动赠送" />
+            <el-option label="手动调整" value="手动调整" />
+            <el-option label="其他" value="其他" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="备注说明">
           <el-input
-            v-model="pointsForm.reason"
+            v-model="pointsForm.remark"
             type="textarea"
             :rows="2"
-            placeholder="请输入调整原因"
+            placeholder="请输入备注说明（可选）"
           />
         </el-form-item>
       </el-form>
@@ -211,7 +267,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
@@ -254,7 +310,13 @@ const editRules = {
 const pointsDialogVisible = ref(false)
 const pointsForm = reactive({
   points: 0,
-  reason: ''
+  reason: '',
+  remark: ''
+})
+
+const adjustedPoints = computed(() => {
+  if (!currentMember.value) return 0
+  return currentMember.value.points + pointsForm.points
 })
 
 const ordersDialogVisible = ref(false)
@@ -392,7 +454,30 @@ const openPointsDialog = (member) => {
   currentMember.value = member
   pointsForm.points = 0
   pointsForm.reason = ''
+  pointsForm.remark = ''
   pointsDialogVisible.value = true
+}
+
+const quickAddPoints = (amount) => {
+  pointsForm.points += amount
+}
+
+const quickSubPoints = (amount) => {
+  pointsForm.points -= amount
+}
+
+const viewPointsHistory = async (member) => {
+  currentMember.value = member
+  pointsHistoryDialogVisible.value = true
+  pointsHistoryLoading.value = true
+  try {
+    const res = await request.get(`/members/${member.id}/points-history`)
+    pointsHistory.value = res
+  } catch (error) {
+    console.error('获取积分历史失败:', error)
+  } finally {
+    pointsHistoryLoading.value = false
+  }
 }
 
 const submitPointsAdjust = async () => {
@@ -491,5 +576,108 @@ onMounted(() => {
 .points-sub {
   color: #f56c6c;
   font-weight: bold;
+}
+
+.points-info-card {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 8px;
+  padding: 20px;
+}
+
+.points-info-row {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.points-info-row:last-child {
+  margin-bottom: 0;
+}
+
+.points-info-row.adjust-row {
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.points-info-item {
+  text-align: center;
+  flex: 1;
+}
+
+.points-info-label {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.8);
+  margin-bottom: 8px;
+}
+
+.points-info-value {
+  font-size: 24px;
+  font-weight: bold;
+  color: white;
+}
+
+.points-info-value.current {
+  font-size: 28px;
+}
+
+.points-info-value.add {
+  color: #67c23a;
+}
+
+.points-info-value.sub {
+  color: #f56c6c;
+}
+
+.points-info-value.after {
+  color: #f9c851;
+  font-size: 28px;
+}
+
+.points-adjust-input {
+  margin-bottom: 12px;
+}
+
+.quick-buttons {
+  background-color: #f5f7fa;
+  padding: 16px;
+  border-radius: 8px;
+}
+
+.quick-label {
+  color: #909399;
+  font-size: 14px;
+  margin-bottom: 12px;
+  display: block;
+}
+
+.quick-add,
+.quick-sub {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.quick-add .el-button {
+  background-color: #e1f3d8;
+  border-color: #e1f3d8;
+  color: #67c23a;
+}
+
+.quick-add .el-button:hover {
+  background-color: #67c23a;
+  border-color: #67c23a;
+  color: white;
+}
+
+.quick-sub .el-button {
+  background-color: #fde2e2;
+  border-color: #fde2e2;
+  color: #f56c6c;
+}
+
+.quick-sub .el-button:hover {
+  background-color: #f56c6c;
+  border-color: #f56c6c;
+  color: white;
 }
 </style>

@@ -61,7 +61,13 @@
     <div class="chart-row">
       <el-card class="chart-card">
         <template #header>
-          <span>热销商品 TOP 10</span>
+          <div class="chart-header">
+            <span>热销商品 TOP 10</span>
+            <el-button type="primary" size="small" @click="exportTopProducts">
+              <el-icon><Download /></el-icon>
+              导出
+            </el-button>
+          </div>
         </template>
         <el-table :data="topProducts" v-loading="topProductsLoading">
           <el-table-column prop="rank" label="排名" width="80" align="center">
@@ -147,6 +153,7 @@ import {
   Download, Money, List, DataLine
 } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
+import * as XLSX from 'xlsx'
 import request from '../utils/request'
 
 const period = ref('day')
@@ -336,7 +343,59 @@ const getOrderStatusTag = (status) => {
 }
 
 const exportData = () => {
-  ElMessage.info('导出功能开发中...')
+  if (orders.value.length === 0) {
+    ElMessage.warning('暂无数据可导出')
+    return
+  }
+  
+  const exportData = orders.value.map((order, index) => ({
+    '序号': index + 1,
+    '订单号': order.orderNo,
+    '会员': order.member?.name || '散客',
+    '商品数量': order.items?.length || 0,
+    '订单金额': order.totalAmount?.toFixed(2),
+    '折扣金额': order.discountAmount?.toFixed(2) || '0.00',
+    '实付金额': order.actualPaid?.toFixed(2),
+    '支付方式': getPaymentLabel(order.paymentMethod),
+    '状态': getOrderStatusLabel(order.status),
+    '下单时间': order.createdAt
+  }))
+  
+  const worksheet = XLSX.utils.json_to_sheet(exportData)
+  const workbook = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(workbook, worksheet, '订单明细')
+  
+  const periodLabel = {
+    'day': '今日',
+    'week': '本周',
+    'month': '本月'
+  }
+  
+  const fileName = `订单明细_${periodLabel[period.value]}_${new Date().toLocaleDateString('zh-CN').replace(/\//g, '-')}.xlsx`
+  XLSX.writeFile(workbook, fileName)
+  ElMessage.success('导出成功')
+}
+
+const exportTopProducts = () => {
+  if (topProducts.value.length === 0) {
+    ElMessage.warning('暂无数据可导出')
+    return
+  }
+  
+  const exportData = topProducts.value.map((product, index) => ({
+    '排名': index + 1,
+    '商品名称': product.productName,
+    '销量': product.quantity,
+    '销售额': product.revenue?.toFixed(2) || '0.00'
+  }))
+  
+  const worksheet = XLSX.utils.json_to_sheet(exportData)
+  const workbook = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(workbook, worksheet, '热销商品TOP10')
+  
+  const fileName = `热销商品TOP10_${new Date().toLocaleDateString('zh-CN').replace(/\//g, '-')}.xlsx`
+  XLSX.writeFile(workbook, fileName)
+  ElMessage.success('导出成功')
 }
 
 const handleResize = () => {
