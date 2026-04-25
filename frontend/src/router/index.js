@@ -49,6 +49,30 @@ const routes = [
         name: 'Categories',
         component: () => import('../views/Categories.vue'),
         meta: { title: '分类管理' }
+      },
+      {
+        path: 'inventory',
+        name: 'Inventory',
+        component: () => import('../views/Inventory.vue'),
+        meta: { title: '库存管理' }
+      },
+      {
+        path: 'members',
+        name: 'Members',
+        component: () => import('../views/Members.vue'),
+        meta: { title: '会员管理' }
+      },
+      {
+        path: 'checkout',
+        name: 'Checkout',
+        component: () => import('../views/Checkout.vue'),
+        meta: { title: '收银台' }
+      },
+      {
+        path: 'sales-report',
+        name: 'SalesReport',
+        component: () => import('../views/SalesReport.vue'),
+        meta: { title: '销售报表' }
       }
     ]
   }

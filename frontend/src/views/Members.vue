@@ -1,0 +1,495 @@
+<template>
+  <div class="members">
+    <el-card class="search-card">
+      <el-form :inline="true" :model="searchForm">
+        <el-form-item label="关键词">
+          <el-input
+            v-model="searchForm.keyword"
+            placeholder="姓名/手机号"
+            clearable
+            @keyup.enter="handleSearch"
+          />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" @click="handleSearch">搜索</el-button>
+          <el-button @click="resetSearch">重置</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <el-card class="table-card">
+      <template #header>
+        <div class="table-header">
+          <span>会员列表</span>
+          <el-button type="primary" @click="openAddDialog">
+            <el-icon><Plus /></el-icon>
+            注册会员
+          </el-button>
+        </div>
+      </template>
+      
+      <el-table :data="members" v-loading="loading" style="width: 100%">
+        <el-table-column prop="id" label="ID" width="80" />
+        <el-table-column prop="name" label="姓名" width="120" />
+        <el-table-column prop="phone" label="手机号" width="150" />
+        <el-table-column prop="level" label="等级" width="100">
+          <template #default="scope">
+            <el-tag :type="getLevelTag(scope.row.level)">
+              {{ getLevelLabel(scope.row.level) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="points" label="积分" width="120">
+          <template #default="scope">
+            <span class="points">{{ scope.row.points }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="createdAt" label="注册时间" width="180" />
+        <el-table-column label="操作" width="280" fixed="right">
+          <template #default="scope">
+            <el-button type="primary" link @click="openEditDialog(scope.row)">
+              编辑
+            </el-button>
+            <el-button type="warning" link @click="openPointsDialog(scope.row)">
+              积分调整
+            </el-button>
+            <el-button type="info" link @click="viewOrders(scope.row)">
+              消费历史
+            </el-button>
+            <el-button type="danger" link @click="handleDelete(scope.row)">
+              删除
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <el-dialog
+      v-model="addDialogVisible"
+      title="注册会员"
+      width="500px"
+    >
+      <el-form :model="addForm" :rules="addRules" ref="addFormRef" label-width="80px">
+        <el-form-item label="姓名" prop="name">
+          <el-input v-model="addForm.name" placeholder="请输入姓名" />
+        </el-form-item>
+        <el-form-item label="手机号" prop="phone">
+          <el-input v-model="addForm.phone" placeholder="请输入手机号" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="addDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitAdd" :loading="submitting">
+          确认注册
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="editDialogVisible"
+      title="编辑会员"
+      width="500px"
+    >
+      <el-form :model="editForm" :rules="editRules" ref="editFormRef" label-width="80px">
+        <el-form-item label="姓名" prop="name">
+          <el-input v-model="editForm.name" placeholder="请输入姓名" />
+        </el-form-item>
+        <el-form-item label="手机号" prop="phone">
+          <el-input v-model="editForm.phone" placeholder="请输入手机号" />
+        </el-form-item>
+        <el-form-item label="等级">
+          <el-select v-model="editForm.level" style="width: 100%">
+            <el-option label="普通会员" :value="1" />
+            <el-option label="银卡会员" :value="2" />
+            <el-option label="金卡会员" :value="3" />
+            <el-option label="钻石会员" :value="4" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="editDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitEdit" :loading="submitting">
+          确认修改
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="pointsDialogVisible"
+      title="积分调整"
+      width="500px"
+    >
+      <el-form :model="pointsForm" label-width="100px">
+        <el-form-item label="会员姓名">
+          <el-input :value="currentMember?.name" disabled />
+        </el-form-item>
+        <el-form-item label="当前积分">
+          <el-input :value="currentMember?.points" disabled />
+        </el-form-item>
+        <el-form-item label="调整积分">
+          <el-input-number v-model="pointsForm.points" :min="-99999" :max="99999" />
+          <div class="points-tip">正数为增加积分，负数为扣除积分</div>
+        </el-form-item>
+        <el-form-item label="调整原因">
+          <el-input
+            v-model="pointsForm.reason"
+            type="textarea"
+            :rows="2"
+            placeholder="请输入调整原因"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="pointsDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitPointsAdjust" :loading="submitting">
+          确认调整
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="ordersDialogVisible"
+      :title="`${currentMember?.name} - 消费历史`"
+      width="800px"
+    >
+      <el-table :data="memberOrders" v-loading="ordersLoading">
+        <el-table-column prop="orderNo" label="订单号" width="220" />
+        <el-table-column label="商品数量" width="100">
+          <template #default="scope">
+            {{ scope.row.items?.length || 0 }} 件
+          </template>
+        </el-table-column>
+        <el-table-column label="订单金额" width="120">
+          <template #default="scope">
+            ¥{{ scope.row.totalAmount?.toFixed(2) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="实付金额" width="120">
+          <template #default="scope">
+            ¥{{ scope.row.actualPaid?.toFixed(2) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="支付方式" width="100">
+          <template #default="scope">
+            {{ getPaymentLabel(scope.row.paymentMethod) }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="status" label="状态" width="100">
+          <template #default="scope">
+            <el-tag :type="getOrderStatusTag(scope.row.status)">
+              {{ getOrderStatusLabel(scope.row.status) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="createdAt" label="下单时间" width="180" />
+      </el-table>
+    </el-dialog>
+
+    <el-dialog
+      v-model="pointsHistoryDialogVisible"
+      :title="`${currentMember?.name} - 积分历史`"
+      width="700px"
+    >
+      <el-table :data="pointsHistory" v-loading="pointsHistoryLoading">
+        <el-table-column prop="points" label="积分变动" width="120">
+          <template #default="scope">
+            <span :class="scope.row.points > 0 ? 'points-add' : 'points-sub'">
+              {{ scope.row.points > 0 ? '+' : '' }}{{ scope.row.points }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="reason" label="变动原因" />
+        <el-table-column label="操作员" width="120">
+          <template #default="scope">
+            {{ scope.row.user?.realName || '-' }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="createdAt" label="时间" width="180" />
+      </el-table>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus } from '@element-plus/icons-vue'
+import request from '../utils/request'
+
+const router = useRouter()
+
+const loading = ref(false)
+const members = ref([])
+
+const searchForm = reactive({
+  keyword: ''
+})
+
+const addDialogVisible = ref(false)
+const addFormRef = ref(null)
+const addForm = reactive({
+  name: '',
+  phone: ''
+})
+const addRules = {
+  name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
+  phone: [{ required: true, message: '请输入手机号', trigger: 'blur' }]
+}
+
+const editDialogVisible = ref(false)
+const editFormRef = ref(null)
+const currentMember = ref(null)
+const editForm = reactive({
+  id: null,
+  name: '',
+  phone: '',
+  level: 1
+})
+const editRules = {
+  name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
+  phone: [{ required: true, message: '请输入手机号', trigger: 'blur' }]
+}
+
+const pointsDialogVisible = ref(false)
+const pointsForm = reactive({
+  points: 0,
+  reason: ''
+})
+
+const ordersDialogVisible = ref(false)
+const memberOrders = ref([])
+const ordersLoading = ref(false)
+
+const pointsHistoryDialogVisible = ref(false)
+const pointsHistory = ref([])
+const pointsHistoryLoading = ref(false)
+
+const submitting = ref(false)
+
+const fetchMembers = async () => {
+  loading.value = true
+  try {
+    const params = {}
+    if (searchForm.keyword) params.keyword = searchForm.keyword
+    
+    const res = await request.get('/members', { params })
+    members.value = res
+  } catch (error) {
+    console.error('获取会员列表失败:', error)
+  } finally {
+    loading.value = false
+  }
+}
+
+const handleSearch = () => {
+  fetchMembers()
+}
+
+const resetSearch = () => {
+  searchForm.keyword = ''
+  fetchMembers()
+}
+
+const getLevelLabel = (level) => {
+  const labels = {
+    1: '普通会员',
+    2: '银卡会员',
+    3: '金卡会员',
+    4: '钻石会员'
+  }
+  return labels[level] || '普通会员'
+}
+
+const getLevelTag = (level) => {
+  const tags = {
+    1: 'info',
+    2: '',
+    3: 'warning',
+    4: 'danger'
+  }
+  return tags[level] || 'info'
+}
+
+const getPaymentLabel = (method) => {
+  const labels = {
+    'CASH': '现金',
+    'ALIPAY': '支付宝',
+    'WECHAT': '微信',
+    'CARD': '银行卡'
+  }
+  return labels[method] || method
+}
+
+const getOrderStatusLabel = (status) => {
+  const labels = {
+    'PENDING': '待支付',
+    'PAID': '已支付',
+    'COMPLETED': '已完成',
+    'CANCELLED': '已取消',
+    'REFUNDED': '已退款'
+  }
+  return labels[status] || status
+}
+
+const getOrderStatusTag = (status) => {
+  const tags = {
+    'PENDING': 'warning',
+    'PAID': 'success',
+    'COMPLETED': 'success',
+    'CANCELLED': 'info',
+    'REFUNDED': 'danger'
+  }
+  return tags[status] || 'info'
+}
+
+const openAddDialog = () => {
+  addForm.name = ''
+  addForm.phone = ''
+  addDialogVisible.value = true
+}
+
+const submitAdd = async () => {
+  await addFormRef.value.validate()
+  submitting.value = true
+  try {
+    await request.post('/members', addForm)
+    ElMessage.success('会员注册成功')
+    addDialogVisible.value = false
+    fetchMembers()
+  } catch (error) {
+    console.error('注册会员失败:', error)
+  } finally {
+    submitting.value = false
+  }
+}
+
+const openEditDialog = (member) => {
+  currentMember.value = member
+  editForm.id = member.id
+  editForm.name = member.name
+  editForm.phone = member.phone
+  editForm.level = member.level
+  editDialogVisible.value = true
+}
+
+const submitEdit = async () => {
+  await editFormRef.value.validate()
+  submitting.value = true
+  try {
+    await request.put(`/members/${editForm.id}`, editForm)
+    ElMessage.success('会员信息修改成功')
+    editDialogVisible.value = false
+    fetchMembers()
+  } catch (error) {
+    console.error('修改会员信息失败:', error)
+  } finally {
+    submitting.value = false
+  }
+}
+
+const openPointsDialog = (member) => {
+  currentMember.value = member
+  pointsForm.points = 0
+  pointsForm.reason = ''
+  pointsDialogVisible.value = true
+}
+
+const submitPointsAdjust = async () => {
+  if (!pointsForm.reason) {
+    ElMessage.warning('请输入调整原因')
+    return
+  }
+  submitting.value = true
+  try {
+    await request.post('/members/adjust-points', {
+      memberId: currentMember.value.id,
+      points: pointsForm.points,
+      reason: pointsForm.reason
+    })
+    ElMessage.success('积分调整成功')
+    pointsDialogVisible.value = false
+    fetchMembers()
+  } catch (error) {
+    console.error('积分调整失败:', error)
+  } finally {
+    submitting.value = false
+  }
+}
+
+const viewOrders = async (member) => {
+  currentMember.value = member
+  ordersDialogVisible.value = true
+  ordersLoading.value = true
+  try {
+    const res = await request.get(`/members/${member.id}/orders`)
+    memberOrders.value = res
+  } catch (error) {
+    console.error('获取消费历史失败:', error)
+  } finally {
+    ordersLoading.value = false
+  }
+}
+
+const handleDelete = async (member) => {
+  try {
+    await ElMessageBox.confirm('确定要删除该会员吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await request.delete(`/members/${member.id}`)
+    ElMessage.success('删除成功')
+    fetchMembers()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('删除会员失败:', error)
+    }
+  }
+}
+
+onMounted(() => {
+  fetchMembers()
+})
+</script>
+
+<style scoped>
+.members {
+  padding: 0;
+}
+
+.search-card {
+  margin-bottom: 20px;
+}
+
+.table-card {
+  margin-bottom: 20px;
+}
+
+.table-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.points {
+  color: #409eff;
+  font-weight: bold;
+}
+
+.points-tip {
+  color: #909399;
+  font-size: 12px;
+  margin-top: 8px;
+}
+
+.points-add {
+  color: #67c23a;
+  font-weight: bold;
+}
+
+.points-sub {
+  color: #f56c6c;
+  font-weight: bold;
+}
+</style>

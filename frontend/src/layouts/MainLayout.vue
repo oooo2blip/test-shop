@@ -28,6 +28,22 @@
           <el-icon><Folder /></el-icon>
           <span>分类管理</span>
         </el-menu-item>
+        <el-menu-item v-if="isManager" index="/inventory">
+          <el-icon><Box /></el-icon>
+          <span>库存管理</span>
+        </el-menu-item>
+        <el-menu-item v-if="isManager" index="/members">
+          <el-icon><User /></el-icon>
+          <span>会员管理</span>
+        </el-menu-item>
+        <el-menu-item index="/checkout">
+          <el-icon><Cashier /></el-icon>
+          <span>收银台</span>
+        </el-menu-item>
+        <el-menu-item index="/sales-report">
+          <el-icon><TrendCharts /></el-icon>
+          <span>销售报表</span>
+        </el-menu-item>
       </el-menu>
     </el-aside>
     <el-container>
@@ -58,7 +74,11 @@ import {
   Goods,
   List,
   Folder,
-  SwitchButton
+  SwitchButton,
+  Box,
+  User,
+  Cashier,
+  TrendCharts
 } from '@element-plus/icons-vue'
 import { useUserStore } from '../stores/user'
 
