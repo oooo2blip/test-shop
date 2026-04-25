@@ -65,6 +65,7 @@ public class ProductService {
         product.setStock(productDetails.getStock());
         product.setMinStock(productDetails.getMinStock());
         product.setImage(productDetails.getImage());
+        product.setBarcode(productDetails.getBarcode());
         product.setCategory(productDetails.getCategory());
         product.setStatus(productDetails.getStatus());
         return productRepository.save(product);

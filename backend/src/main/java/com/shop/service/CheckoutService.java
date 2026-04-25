@@ -138,8 +138,8 @@ public class CheckoutService {
     }
     
     public Product getProductByBarcode(String barcode) {
-        return productRepository.findById(Long.parseLong(barcode))
-                .orElseThrow(() -> new RuntimeException("商品不存在"));
+        return productRepository.findByBarcode(barcode)
+                .orElseThrow(() -> new RuntimeException("未找到条码为 [" + barcode + "] 的商品"));
     }
     
     private String generateOrderNo() {

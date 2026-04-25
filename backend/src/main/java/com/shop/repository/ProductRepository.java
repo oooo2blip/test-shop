@@ -11,4 +11,5 @@ import java.util.List;
 public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpecificationExecutor<Product> {
     List<Product> findByStatus(ProductStatus status);
     List<Product> findByStatusAndStockLessThan(ProductStatus status, Integer stock);
+    java.util.Optional<Product> findByBarcode(String barcode);
 }
