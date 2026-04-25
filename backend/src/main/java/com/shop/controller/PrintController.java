@@ -1,7 +1,7 @@
 package com.shop.controller;
 
+import com.shop.common.ApiResponse;
 import com.shop.service.PrintService;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.util.HashMap;
 import java.util.List;
@@ -18,60 +18,37 @@ public class PrintController {
     }
     
     @GetMapping("/receipt/{orderId}")
-    public ResponseEntity<?> generateReceiptContent(@PathVariable Long orderId,
-                                                    @RequestParam(required = false) Long templateId) {
-        try {
-            String content;
-            if (templateId != null) {
-                content = printService.generateReceiptContent(orderId, templateId);
-            } else {
-                content = printService.generateReceiptContent(orderId);
-            }
-            
-            Map<String, String> result = new HashMap<>();
-            result.put("content", content);
-            return ResponseEntity.ok(result);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
+    public ApiResponse<Map<String, String>> generateReceiptContent(@PathVariable Long orderId,
+                                                          @RequestParam(required = false) Long templateId) {
+        String content;
+        if (templateId != null) {
+            content = printService.generateReceiptContent(orderId, templateId);
+        } else {
+            content = printService.generateReceiptContent(orderId);
         }
+        
+        Map<String, String> result = new HashMap<>();
+        result.put("content", content);
+        return ApiResponse.success(result);
     }
     
     @PostMapping("/order/{orderId}")
-    public ResponseEntity<?> printOrder(@PathVariable Long orderId,
-                                        @RequestParam(required = false) Long templateId,
-                                        @RequestParam(required = false) Long printerConfigId) {
-        try {
-            printService.printOrder(orderId, templateId, printerConfigId);
-            
-            Map<String, String> result = new HashMap<>();
-            result.put("message", "打印成功");
-            return ResponseEntity.ok(result);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<Void> printOrder(@PathVariable Long orderId,
+                                   @RequestParam(required = false) Long templateId,
+                                   @RequestParam(required = false) Long printerConfigId) {
+        printService.printOrder(orderId, templateId, printerConfigId);
+        return ApiResponse.success("打印成功", null);
     }
     
     @GetMapping("/printers")
-    public ResponseEntity<List<String>> getAvailablePrinters() {
+    public ApiResponse<List<String>> getAvailablePrinters() {
         List<String> printers = printService.getAvailablePrinters();
-        return ResponseEntity.ok(printers);
+        return ApiResponse.success(printers);
     }
     
     @PostMapping("/test")
-    public ResponseEntity<?> testPrint(@RequestParam(required = false) Long printerConfigId) {
-        try {
-            printService.testPrint(printerConfigId);
-            Map<String, String> result = new HashMap<>();
-            result.put("message", "测试打印成功");
-            return ResponseEntity.ok(result);
-        } catch (Exception e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    public ApiResponse<Void> testPrint(@RequestParam(required = false) Long printerConfigId) {
+        printService.testPrint(printerConfigId);
+        return ApiResponse.success("测试打印成功", null);
     }
 }

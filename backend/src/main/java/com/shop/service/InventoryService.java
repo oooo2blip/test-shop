@@ -30,6 +30,16 @@ public class InventoryService {
     }
     
     public List<Product> getAllInventory(String keyword, Long categoryId, Boolean lowStockOnly) {
+        Specification<Product> spec = buildSpecification(keyword, categoryId, lowStockOnly);
+        return productRepository.findAll(spec);
+    }
+    
+    public org.springframework.data.domain.Page<Product> getAllInventoryPageable(String keyword, Long categoryId, Boolean lowStockOnly, org.springframework.data.domain.Pageable pageable) {
+        Specification<Product> spec = buildSpecification(keyword, categoryId, lowStockOnly);
+        return productRepository.findAll(spec, pageable);
+    }
+    
+    private Specification<Product> buildSpecification(String keyword, Long categoryId, Boolean lowStockOnly) {
         Specification<Product> spec = Specification.where(null);
         
         if (StringUtils.hasText(keyword)) {
@@ -49,10 +59,10 @@ public class InventoryService {
         
         if (lowStockOnly != null && lowStockOnly) {
             spec = spec.and((root, query, cb) ->
-                    cb.lessThan(root.get("stock"), root.get("minStock"));
+                    cb.lessThan(root.get("stock"), root.get("minStock")));
         }
         
-        return productRepository.findAll(spec);
+        return spec;
     }
     
     public List<Product> getLowStockProducts() {

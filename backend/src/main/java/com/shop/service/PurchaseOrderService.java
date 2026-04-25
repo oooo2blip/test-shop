@@ -43,6 +43,16 @@ public class PurchaseOrderService {
     }
     
     public List<PurchaseOrder> getAllPurchaseOrders(String keyword, PurchaseOrderStatus status, Long supplierId) {
+        Specification<PurchaseOrder> spec = buildSpecification(keyword, status, supplierId);
+        return purchaseOrderRepository.findAll(spec);
+    }
+    
+    public org.springframework.data.domain.Page<PurchaseOrder> getAllPurchaseOrdersPageable(String keyword, PurchaseOrderStatus status, Long supplierId, org.springframework.data.domain.Pageable pageable) {
+        Specification<PurchaseOrder> spec = buildSpecification(keyword, status, supplierId);
+        return purchaseOrderRepository.findAll(spec, pageable);
+    }
+    
+    private Specification<PurchaseOrder> buildSpecification(String keyword, PurchaseOrderStatus status, Long supplierId) {
         Specification<PurchaseOrder> spec = Specification.where(null);
         
         if (StringUtils.hasText(keyword)) {
@@ -63,7 +73,7 @@ public class PurchaseOrderService {
             );
         }
         
-        return purchaseOrderRepository.findAll(spec);
+        return spec;
     }
     
     public PurchaseOrder getPurchaseOrderById(Long id) {
