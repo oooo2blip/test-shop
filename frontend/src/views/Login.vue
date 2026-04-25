@@ -49,13 +49,13 @@
 <script setup>
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { useUserStore } from '../stores/user'
 
 const router = useRouter()
 const userStore = useUserStore()
 
-const loginFormRef = ref<FormInstance>()
+const loginFormRef = ref(null)
 const loading = ref(false)
 
 const loginForm = reactive({
@@ -63,7 +63,7 @@ const loginForm = reactive({
   password: ''
 })
 
-const loginRules: FormRules = {
+const loginRules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
 }
