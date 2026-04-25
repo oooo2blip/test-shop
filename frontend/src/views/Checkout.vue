@@ -280,6 +280,9 @@ const barcode = ref('')
 const cartLoading = ref(false)
 const checkoutLoading = ref(false)
 const previewDialogVisible = ref(false)
+const lastOrderId = ref(null)
+const printDialogVisible = ref(false)
+const printPreviewContent = ref('')
 
 const quickProducts = ref([])
 
@@ -429,8 +432,29 @@ const openPreview = () => {
   previewDialogVisible.value = true
 }
 
-const printReceipt = () => {
-  ElMessage.success('打印成功')
+const printReceipt = async () => {
+  if (!lastOrderId.value) {
+    ElMessage.warning('暂无订单可打印')
+    return
+  }
+  
+  try {
+    await request.post(`/print/order/${lastOrderId.value}`)
+    ElMessage.success('打印成功')
+  } catch (error) {
+    console.error('打印失败:', error)
+    ElMessage.error(error.response?.data?.message || '打印失败')
+  }
+}
+
+const printReceiptByOrderId = async (orderId) => {
+  try {
+    await request.post(`/print/order/${orderId}`)
+    ElMessage.success('打印成功')
+  } catch (error) {
+    console.error('打印失败:', error)
+    ElMessage.error(error.response?.data?.message || '打印失败')
+  }
 }
 
 const handleCheckout = async () => {
@@ -455,7 +479,9 @@ const handleCheckout = async () => {
       requestData.memberId = selectedMember.value.id
     }
     
-    await request.post('/checkout', requestData)
+    const order = await request.post('/checkout', requestData)
+    lastOrderId.value = order.id
+    
     ElMessage.success('结账成功')
     clearCart()
   } catch (error) {

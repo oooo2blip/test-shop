@@ -38,6 +38,23 @@ public class PrintController {
         }
     }
     
+    @PostMapping("/order/{orderId}")
+    public ResponseEntity<?> printOrder(@PathVariable Long orderId,
+                                        @RequestParam(required = false) Long templateId,
+                                        @RequestParam(required = false) Long printerConfigId) {
+        try {
+            printService.printOrder(orderId, templateId, printerConfigId);
+            
+            Map<String, String> result = new HashMap<>();
+            result.put("message", "打印成功");
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            Map<String, String> error = new HashMap<>();
+            error.put("message", e.getMessage());
+            return ResponseEntity.badRequest().body(error);
+        }
+    }
+    
     @GetMapping("/printers")
     public ResponseEntity<List<String>> getAvailablePrinters() {
         List<String> printers = printService.getAvailablePrinters();

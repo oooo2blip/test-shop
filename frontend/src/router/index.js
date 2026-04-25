@@ -127,6 +127,18 @@ const routes = [
         name: 'Notifications',
         component: () => import('../views/Notifications.vue'),
         meta: { title: '消息通知', permission: 'notification:view' }
+      },
+      {
+        path: 'receipt-templates',
+        name: 'ReceiptTemplates',
+        component: () => import('../views/ReceiptTemplates.vue'),
+        meta: { title: '小票模板', permission: 'receipt:view' }
+      },
+      {
+        path: 'printer-configs',
+        name: 'PrinterConfigs',
+        component: () => import('../views/PrinterConfigs.vue'),
+        meta: { title: '打印机配置', permission: 'printer:view' }
       }
     ]
   }
