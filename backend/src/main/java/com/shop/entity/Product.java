@@ -30,6 +30,9 @@ public class Product {
     
     private String image;
     
+    @Column(unique = true)
+    private String barcode;
+    
     @ManyToOne
     @JoinColumn(name = "category_id")
     private Category category;
